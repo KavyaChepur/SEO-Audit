@@ -1,13 +1,16 @@
 """Turn crawler findings into a short, prioritised action list.
 
 Rule from the brief: metric values and the score come from the crawler, never
-from the LLM. So the LLM only receives the computed facts, and its answer is
-validated before use:
-  * must be JSON with at most 5 actions, each tied to a metric that has issues;
-  * any number in an action must already appear in the facts or in the retrieved
-    guidance; an action with an invented number is dropped;
-  * if the LLM is not configured, fails, or every action is dropped, a
-    deterministic rule-based list is returned instead (and the response says so).
+from the LLM. Design (after several failed iterations, see AI_USAGE.md):
+  * CODE builds the candidate actions: one per crawler issue, with its counts and
+    pages fixed (e.g. "A3: 17 title(s) longer than 60 chars: ...").
+  * The LLM only SELECTS up to 5 candidates by id, ORDERS them, and WORDS them
+    (title/why/how/owner/effort), grounded on retrieved guidance (RAG).
+  * The answer is validated: unknown ids are dropped; numbers must come from that
+    candidate's issue or the guidance; an action using another metric's vocabulary
+    is dropped; failing metrics always rank above informational notes.
+  * If the LLM is not configured, fails, or nothing survives, a deterministic
+    rule-based list is returned (and the response says which one you got).
 """
 import json
 import os
@@ -20,21 +23,20 @@ from .rag import KnowledgeBase
 MAX_ACTIONS = 5
 
 SYSTEM_PROMPT = """You are an SEO consultant writing for a marketing manager.
-You receive (1) SEO audit FACTS measured by a crawler and (2) GUIDANCE notes.
-Write a prioritised action list the marketer can act on THIS WEEK.
+You receive CANDIDATES: problems a crawler measured on the site, each with an id, the metric it belongs to
+and whether that metric failed. You also receive GUIDANCE notes for each metric.
+Choose at most 5 candidates the marketer should act on THIS WEEK, most impactful first
+(failed metrics before informational notes), and write each one up.
 Rules:
-- Use only the FACTS. Never invent numbers, URLs, scores or metrics.
-- At most 5 actions, most impactful first. Only for metrics whose "passed" is false or that list issues.
-- Each action fixes the issues of ONE metric; its "metric" field is that metric's id. Use the guidance written
-  for that metric only; do not add advice about other metrics (e.g. no noindex advice in a title action).
-- Each action: concrete, names the affected page(s) from FACTS when available, says who owns it.
+- Refer to candidates only by their id. Never invent problems, URLs, scores or metrics.
+- The title must describe exactly that candidate's problem: if titles are too long, say shorten them;
+  only say "add" when something is missing.
+- Do not write any number unless it appears in that candidate's issue text.
+- Use only the guidance for that candidate's metric; do not mix in advice about other metrics.
 - Respond with JSON only, in this exact shape:
-{"actions": [{"priority": 1, "metric": "<metric id from FACTS>",
-  "fixes_issue": "<copy the exact issue text from FACTS that this action fixes>",
-  "title": "<imperative, max 12 words, must match what the issue says>",
-  "why": "<one sentence, business impact>", "how": "<one or two sentences>",
-  "owner": "<one of: marketing, content, engineering>", "effort": "<one of: low, medium, high>"}]}
-Example: issue "4 title(s) outside 30-60 chars: ..." -> title "Shorten the 4 page titles that are too long" (not "add titles")."""
+{"actions": [{"id": "<candidate id>", "title": "<imperative, max 12 words>",
+  "why": "<one sentence, business impact>", "how": "<one or two concrete sentences>",
+  "owner": "<one of: marketing, content, engineering>", "effort": "<one of: low, medium, high>"}]}"""
 
 
 # --- providers ---------------------------------------------------------------
@@ -170,21 +172,19 @@ def _pick(value, allowed, default):
     return next((a for a in allowed if a in text), default)
 
 
-def _match_issue(quoted: str, issues: list):
-    """The crawler issue the action quotes: compared on the issue's leading text
-    (before the URL examples), so small paraphrases at the end still match."""
-    q = " ".join(quoted.lower().split())
-    if not q:
-        return None
-    for issue in issues:
-        head = " ".join(issue.lower().split(":")[0].split())
-        if head and (head in q or q in issue.lower()):
-            return issue
-    return None
+def build_candidates(facts: dict) -> list:
+    """One candidate action per crawler issue; failed metrics first. Built by code, not the LLM."""
+    ordered = sorted(facts["metrics"], key=lambda m: m["passed"])          # stable: failed first
+    candidates = []
+    for m in ordered:
+        for issue in m["issues"]:
+            candidates.append({"id": f"A{len(candidates) + 1}", "metric": m["id"],
+                               "metric_failed": not m["passed"], "issue": issue})
+    return candidates
 
 
-def validate_actions(raw: str, facts: dict, guidance_text: str):
-    """Parse and check LLM output. Returns (actions, warnings)."""
+def validate_actions(raw: str, candidates: list, guidance_text: str):
+    """Parse and check LLM output against the code-built candidates. Returns (actions, warnings)."""
     warnings = []
     text = raw.strip()
     fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
@@ -193,55 +193,46 @@ def validate_actions(raw: str, facts: dict, guidance_text: str):
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
-        return [], ["LLM output was not valid JSON"]
+        return [], [f"LLM output was not valid JSON (starts: {raw.strip()[:80]!r})"]
     items = data.get("actions") if isinstance(data, dict) else data
     if not isinstance(items, list):
         return [], ["LLM output had no 'actions' list"]
 
-    metric_ids = {m["id"] for m in facts["metrics"] if not m["passed"] or m["issues"]}
-    issues_by_metric = {m["id"]: m["issues"] for m in facts["metrics"]}
+    by_id = {c["id"]: c for c in candidates}
     guidance_numbers = _numbers(guidance_text)
-    actions = []
+    actions, used = [], set()
     for item in items:
         if not isinstance(item, dict):
             continue
-        metric = str(item.get("metric", ""))
+        cid = str(item.get("id", "")).strip()
         title = str(item.get("title", "")).strip()
-        if metric not in metric_ids or not title:
-            warnings.append(f"Dropped action with unknown or passing metric '{metric}'")
+        cand = by_id.get(cid)
+        if cand is None or cid in used or not title:
+            warnings.append(f"Dropped action with unknown or repeated candidate id '{cid}'")
             continue
         texts = " ".join(str(item.get(k, "")) for k in ("title", "why", "how"))
-        issue = _match_issue(str(item.get("fixes_issue", "")), issues_by_metric.get(metric, []))
-        if issue is None:
-            warnings.append(f"Dropped action '{title[:60]}': does not quote a {metric} issue from the crawler")
-            continue
-        # Every number must come from the issue this action fixes (or the guidance).
-        # Checking against *all* facts was too loose: "shorten the 5 titles" (crawler: 17)
-        # passed because "+5 more" appeared in a different issue.
-        invented = sorted(_numbers(texts) - _numbers(issue) - guidance_numbers)
+        # Numbers must come from THIS candidate's issue (or the guidance). Checking against all
+        # facts was too loose: "shorten the 5 titles" (crawler: 17) passed via another issue's "+5 more".
+        invented = sorted(_numbers(texts) - _numbers(cand["issue"]) - guidance_numbers)
         if invented:
             warnings.append(f"Dropped action '{title[:60]}': numbers {invented} are not in the crawler issue")
             continue
-        off_topic = _off_topic_words(metric, texts)
+        off_topic = _off_topic_words(cand["metric"], texts)
         if off_topic:
-            warnings.append(f"Dropped action '{title[:60]}': tagged {metric} but talks about {off_topic}")
+            warnings.append(f"Dropped action '{title[:60]}': it is about {cand['metric']} but mentions {off_topic}")
             continue
+        used.add(cid)
         actions.append({
-            "metric": metric, "title": title,
+            "metric": cand["metric"], "title": title, "fixes_issue": cand["issue"],
             "why": str(item.get("why", "")).strip(), "how": str(item.get("how", "")).strip(),
-            "fixes_issue": issue,
             "owner": _pick(item.get("owner"), ("marketing", "content", "engineering"), "marketing"),
             "effort": _pick(item.get("effort"), ("low", "medium", "high"), "medium"),
-            "_priority": item.get("priority", 99), "source": "llm",
+            "source": "llm", "_failed": cand["metric_failed"],
         })
-    # Failing metrics first (an informational note never outranks a failed check),
-    # then the LLM's own priority.
-    failing_ids = {m["id"] for m in facts["metrics"] if not m["passed"]}
-    actions.sort(key=lambda a: (a["metric"] not in failing_ids,
-                                a["_priority"] if isinstance(a["_priority"], int) else 99))
+    # Failed metrics first (an informational note never outranks a failed check); otherwise LLM order.
+    actions.sort(key=lambda a: not a.pop("_failed"))
     actions = actions[:MAX_ACTIONS]
     for i, a in enumerate(actions, 1):
-        a.pop("_priority")
         a["priority"] = i
     return actions, warnings
 
@@ -281,7 +272,7 @@ def rule_based_actions(facts: dict) -> list:
                             "effort": effort, "source": "rule_based", "fixes_issue": m["issues"][0] if m["issues"] else m["summary"]})
         else:
             owner = _FALLBACK[mid][1]
-            review.append({"metric": mid, "title": f"Review a {m['name'].lower()} note (metric passes)",
+            review.append({"metric": mid, "title": f"Review the {m['name'].lower()} note (metric passes)",
                            "why": "Not a failure, but worth a quick check that it is intended.",
                            "how": "Open the pages listed and confirm the setup is deliberate.",
                            "owner": owner, "effort": "low", "source": "rule_based", "fixes_issue": m["issues"][0]})
@@ -311,18 +302,22 @@ def generate_actions(audit: dict, llm=None, kb: KnowledgeBase | None = None) -> 
         result["warnings"].append("All metrics pass; no actions needed.")
         return result
     if llm is not None:
-        user = f"FACTS:\n{json.dumps(facts, indent=1)}\n\nGUIDANCE:\n{guidance}\n\nReturn the JSON now."
+        candidates = build_candidates(facts)
+        context = {"site": facts["site"], "pages_crawled": facts["pages_crawled"],
+                   "overall_score": facts["overall_score"],
+                   "metrics": [{k: m[k] for k in ("id", "name", "passed", "score", "summary")} for m in facts["metrics"]]}
+        user = (f"CONTEXT:\n{json.dumps(context, indent=1)}\n\nCANDIDATES:\n{json.dumps(candidates, indent=1)}"
+                f"\n\nGUIDANCE:\n{guidance}\n\nReturn the JSON now.")
         try:
             raw = llm.complete(SYSTEM_PROMPT, user)
-            items, warnings = validate_actions(raw, facts, guidance)
+            items, warnings = validate_actions(raw, candidates, guidance)
             result["warnings"].extend(warnings)
             if items:
-                # Every failing metric gets an action: top up with rule-based ones the LLM missed.
+                # Every failed metric gets an action: top up with rule-based ones the LLM missed.
                 covered = {a["metric"] for a in items}
-                extra = [a for a in rule_based_actions(facts)
-                         if a["metric"] not in covered and not next(m for m in facts["metrics"] if m["id"] == a["metric"])["passed"]]
-                failing_ids = {m["id"] for m in facts["metrics"] if not m["passed"]}
-                items = sorted(items + extra, key=lambda a: a["metric"] not in failing_ids)[:MAX_ACTIONS]
+                failed_ids = {m["id"] for m in facts["metrics"] if not m["passed"]}
+                extra = [a for a in rule_based_actions(facts) if a["metric"] in failed_ids - covered]
+                items = sorted(items + extra, key=lambda a: a["metric"] not in failed_ids)[:MAX_ACTIONS]
                 for i, a in enumerate(items, 1):
                     a["priority"] = i
                 result.update(source=f"llm ({llm.name})" + (" + rule_based" if extra else ""), items=items)

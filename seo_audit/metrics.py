@@ -59,7 +59,8 @@ def _examples(urls, limit=5) -> str:
 
 def title_meta(crawl: CrawlResult) -> dict:
     rows, title_ok_count, meta_ok_count = [], 0, 0
-    missing_title, missing_meta, bad_title_len, bad_meta_len = [], [], [], []
+    missing_title, missing_meta = [], []
+    long_title, short_title, long_meta, short_meta = [], [], [], []
     titles_seen: dict = {}
     pages = _search_pages(crawl)
     for p in pages:
@@ -71,12 +72,16 @@ def title_meta(crawl: CrawlResult) -> dict:
         meta_ok_count += m_ok
         if p.title is None:
             missing_title.append(p.url)
-        elif not t_ok:
-            bad_title_len.append(f"{p.url} ({t_len} chars)")
+        elif t_len > config.TITLE_MAX:
+            long_title.append(f"{p.url} ({t_len} chars)")
+        elif t_len < config.TITLE_MIN:
+            short_title.append(f"{p.url} ({t_len} chars)")
         if p.meta_description is None:
             missing_meta.append(p.url)
-        elif not m_ok:
-            bad_meta_len.append(f"{p.url} ({m_len} chars)")
+        elif m_len > config.META_MAX:
+            long_meta.append(f"{p.url} ({m_len} chars)")
+        elif m_len < config.META_MIN:
+            short_meta.append(f"{p.url} ({m_len} chars)")
         if p.title:
             titles_seen.setdefault(p.title, []).append(p.url)
         rows.append({
@@ -93,12 +98,16 @@ def title_meta(crawl: CrawlResult) -> dict:
     issues = []
     if missing_title:
         issues.append(f"{len(missing_title)} page(s) have no title: {_examples(missing_title)}")
-    if bad_title_len:
-        issues.append(f"{len(bad_title_len)} title(s) outside {config.TITLE_MIN}-{config.TITLE_MAX} chars: {_examples(bad_title_len)}")
+    if long_title:
+        issues.append(f"{len(long_title)} title(s) longer than {config.TITLE_MAX} chars: {_examples(long_title)}")
+    if short_title:
+        issues.append(f"{len(short_title)} title(s) shorter than {config.TITLE_MIN} chars: {_examples(short_title)}")
     if missing_meta:
         issues.append(f"{len(missing_meta)} page(s) have no meta description: {_examples(missing_meta)}")
-    if bad_meta_len:
-        issues.append(f"{len(bad_meta_len)} meta description(s) outside {config.META_MIN}-{config.META_MAX} chars: {_examples(bad_meta_len)}")
+    if long_meta:
+        issues.append(f"{len(long_meta)} meta description(s) longer than {config.META_MAX} chars: {_examples(long_meta)}")
+    if short_meta:
+        issues.append(f"{len(short_meta)} meta description(s) shorter than {config.META_MIN} chars: {_examples(short_meta)}")
     if duplicates:
         issues.append(f"{len(duplicates)} title(s) are shared by several pages (informational)")
 

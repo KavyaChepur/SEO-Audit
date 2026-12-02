@@ -1,7 +1,7 @@
 import json
 
 from conftest import FakeSite, html, page
-from seo_audit.llm import validate_actions
+from seo_audit.llm import build_candidates, rule_based_actions, validate_actions
 from seo_audit.rag import KnowledgeBase
 
 
@@ -18,49 +18,76 @@ class FakeLLM:
         return self.reply
 
 
+def facts_with(*metrics):
+    return {"site": "https://x.com/", "pages_crawled": 21, "overall_score": 84, "metrics": [
+        {"id": mid, "name": mid, "passed": passed, "score": 0 if not passed else 100, "summary": "", "issues": issues}
+        for mid, passed, issues in metrics]}
+
+
 def broken_site():
     return FakeSite({"/": page(html(meta=None, body='<a href="/gone">x</a>'))})
 
 
-def test_llm_actions_are_used_but_metric_values_come_from_crawler(audit_site):
+def test_candidates_are_built_by_code_failed_metrics_first():
+    facts = facts_with(("indexability", True, ["1 page(s) declare a canonical URL other than themselves"]),
+                       ("title_meta", False, ["17 title(s) longer than 60 chars", "2 page(s) have no title"]))
+    c = build_candidates(facts)
+    assert [(x["id"], x["metric"], x["metric_failed"]) for x in c] == [
+        ("A1", "title_meta", True), ("A2", "title_meta", True), ("A3", "indexability", False)]
+
+
+def test_llm_words_actions_but_metric_values_come_from_crawler(audit_site):
+    # The fake LLM sees candidate ids in the prompt; A1 = missing meta, A2 = broken link (failed metrics).
     reply = json.dumps({
         "overall_score": 99,   # the LLM trying to "help" with the score must be ignored
         "actions": [
-            {"priority": 2, "metric": "title_meta", "fixes_issue": "1 page(s) have no meta description",
-             "title": "Add a meta description to the home page",
-             "why": "Better snippets.", "how": "Write one.", "owner": "content", "effort": "low"},
-            {"priority": 1, "metric": "broken_links", "fixes_issue": "https://shop.example.com/gone returns HTTP 404",
-             "title": "Fix the /gone link",
-             "why": "Dead end.", "how": "Redirect it.", "owner": "engineering", "effort": "low"},
+            {"id": "A2", "title": "Fix or redirect the /gone link", "why": "Dead end.", "how": "Redirect it.",
+             "owner": "engineering", "effort": "low"},
+            {"id": "A1", "title": "Write a meta description for the home page", "why": "Better snippets.",
+             "how": "Write one.", "owner": "marketing|content", "effort": "low"},
         ]})
     llm = FakeLLM(reply)
     audit = audit_site(broken_site(), llm=llm)
-    assert audit["actions"]["source"] == "llm (fake)"
-    assert [a["metric"] for a in audit["actions"]["items"]] == ["broken_links", "title_meta"]   # re-sorted
+    actions = audit["actions"]
+    assert actions["source"] == "llm (fake)"
+    assert [a["metric"] for a in actions["items"]] == ["broken_links", "title_meta"]
+    assert actions["items"][1]["owner"] == "marketing"                       # normalised
+    assert actions["items"][0]["fixes_issue"].startswith("https://shop.example.com/gone returns HTTP 404")
     assert audit["overall"]["score"] != 99
-    # The prompt carries crawler facts and retrieved guidance (RAG)
-    assert '"broken_links"' in llm.calls[0] and "GUIDANCE" in llm.calls[0]
-    assert audit["actions"]["grounded_on"]
+    # The prompt carries code-built candidates and retrieved guidance (RAG)
+    assert '"id": "A1"' in llm.calls[0] and "GUIDANCE" in llm.calls[0]
+    assert actions["grounded_on"]
 
 
-def test_action_with_invented_number_is_dropped():
-    facts = {"site": "https://x.com/", "pages_crawled": 3, "overall_score": 41,
-             "metrics": [{"id": "title_meta", "name": "Title", "passed": False, "score": 50,
-                          "summary": "1 of 3 pages pass", "issues": ["2 page(s) have no title"]}]}
+def test_invented_or_wrongly_copied_numbers_are_dropped():
+    # Real llama3.2 output on plausible.io: "shorten the 5 titles" while the crawler found 17.
+    # "5" appears in ANOTHER issue ("+5 more"); it must still be rejected.
+    c = build_candidates(facts_with(("title_meta", False, [
+        "17 title(s) longer than 60 chars: https://x.com/a (75 chars) (+12 more)",
+        "10 meta description(s) longer than 160 chars: https://x.com/b (201 chars) (+5 more)"])))
     raw = json.dumps({"actions": [
-        {"metric": "title_meta", "fixes_issue": "2 page(s) have no title",
-         "title": "Fix titles to gain 35% more traffic", "why": "", "how": ""},
-        {"metric": "title_meta", "fixes_issue": "2 page(s) have no title",
-         "title": "Add titles to the 2 untitled pages", "why": "", "how": "", "owner": "marketing|content"},
-        {"metric": "title_meta", "fixes_issue": "titles are too creative",          # not a crawler issue
-         "title": "Rewrite titles", "why": "", "how": ""},
-        {"metric": "structured_data", "title": "Add schema", "why": "", "how": ""},  # not in facts
+        {"id": "A1", "title": "Shorten the 5 page titles that are too long"},
+        {"id": "A1", "title": "Shorten titles to gain 35% more traffic"},
+        {"id": "A1", "title": "Shorten the 17 titles longer than 60 characters"},
+        {"id": "A9", "title": "Add schema"},                                   # no such candidate
     ]})
-    actions, warnings = validate_actions(raw, facts, guidance_text="")
-    assert [a["title"] for a in actions] == ["Add titles to the 2 untitled pages"]
-    assert actions[0]["owner"] == "marketing" and actions[0]["fixes_issue"] == "2 page(s) have no title"
-    assert any("35" in w for w in warnings)
-    assert any("does not quote" in w for w in warnings)
+    actions, warnings = validate_actions(raw, c, guidance_text="")
+    assert [a["title"] for a in actions] == ["Shorten the 17 titles longer than 60 characters"]
+    assert any("['5']" in w for w in warnings) and any("35" in w for w in warnings)
+    assert any("'A9'" in w for w in warnings)
+
+
+def test_action_mixing_another_metrics_advice_is_dropped():
+    # Real llama3.2 output: a title action that also told the marketer to remove noindex tags.
+    c = build_candidates(facts_with(("title_meta", False, ["x"]), ("indexability", False, ["y"])))
+    raw = json.dumps({"actions": [
+        {"id": "A1", "title": "Shorten titles", "how": "Also remove noindex tags from blog pages."},
+        {"id": "A2", "title": "Add JSON-LD structured data to all pages"},
+        {"id": "A2", "title": "Remove the noindex tag from the pricing page"},
+    ]})
+    actions, warnings = validate_actions(raw, c, "")
+    assert [a["title"] for a in actions] == ["Remove the noindex tag from the pricing page"]
+    assert len(warnings) == 2
 
 
 def test_llm_failure_or_garbage_falls_back_to_rule_based(audit_site):
@@ -70,6 +97,26 @@ def test_llm_failure_or_garbage_falls_back_to_rule_based(audit_site):
         assert actions["items"] and actions["warnings"]
 
 
+def test_failed_metric_gets_an_action_even_if_llm_skips_it(audit_site):
+    site = FakeSite({"/": page(html(title="Short", head_extra=
+                                    '<link rel="canonical" href="https://shop.example.com/home">'
+                                    '<script type="application/ld+json">{"@type":"Organization"}</script>'))})
+    # Candidates: A1 = short title (failed metric), A2 = canonical note (informational). LLM only picks A2.
+    reply = json.dumps({"actions": [{"id": "A2", "title": "Check the canonical tag on the home page"}]})
+    actions = audit_site(site, llm=FakeLLM(reply))["actions"]
+    assert [(a["metric"], a["source"]) for a in actions["items"]] == [
+        ("title_meta", "rule_based"), ("indexability", "llm")]
+    assert actions["source"] == "llm (fake) + rule_based"
+
+
+def test_rule_based_list_puts_failures_before_review_notes():
+    facts = facts_with(("indexability", True, ["1 page(s) declare a canonical URL other than themselves"]),
+                       ("title_meta", False, ["17 title(s) longer than 60 chars"]))
+    actions = rule_based_actions(facts)
+    assert [a["metric"] for a in actions] == ["title_meta", "indexability"]
+    assert actions[1]["title"].startswith("Review")
+
+
 def test_retrieval_finds_relevant_guidance():
     kb = KnowledgeBase.load()
     top = kb.retrieve("3 page(s) have no meta description", k=2)
@@ -77,59 +124,3 @@ def test_retrieval_finds_relevant_guidance():
     # Query shaped the way generate_actions builds it: metric name + issue strings.
     top = kb.retrieve("AI search crawler access robots.txt blocks PerplexityBot (blocked; Perplexity answers)", k=1)
     assert top[0].title == "Allowing AI search crawlers"
-
-
-def test_action_mixing_another_metrics_advice_is_dropped():
-    # Real failure seen with llama3.2 on plausible.io: a title action that told the
-    # marketer to remove noindex tags, and an 'indexability' action about JSON-LD.
-    facts = {"site": "https://x.com/", "pages_crawled": 3, "overall_score": 41, "metrics": [
-        {"id": "title_meta", "name": "Title", "passed": False, "score": 50, "summary": "", "issues": ["x"]},
-        {"id": "indexability", "name": "Indexability", "passed": False, "score": 50, "summary": "", "issues": ["y"]}]}
-    raw = json.dumps({"actions": [
-        {"metric": "title_meta", "fixes_issue": "x", "title": "Shorten titles",
-         "how": "Also remove noindex tags from blog pages."},
-        {"metric": "indexability", "fixes_issue": "y", "title": "Add JSON-LD structured data to all pages"},
-        {"metric": "indexability", "fixes_issue": "y", "title": "Remove the noindex tag from the pricing page"},
-    ]})
-    actions, warnings = validate_actions(raw, facts, "")
-    assert [a["title"] for a in actions] == ["Remove the noindex tag from the pricing page"]
-    assert len(warnings) == 2
-
-
-def test_failing_metric_actions_outrank_informational_ones(audit_site):
-    # LLM only addresses an informational canonical note; the failing title metric must
-    # still get an action (rule-based top-up), ranked first.
-    site = FakeSite({"/": page(html(title="Short", head_extra=
-                                    '<link rel="canonical" href="https://shop.example.com/home">'
-                                    '<script type="application/ld+json">{"@type":"Organization"}</script>'))})
-    reply = json.dumps({"actions": [{"priority": 1, "metric": "indexability", "title": "Check the canonical tag",
-                                     "fixes_issue": "1 page(s) declare a canonical URL other than themselves"}]})
-    actions = audit_site(site, llm=FakeLLM(reply))["actions"]
-    assert [(a["metric"], a["source"]) for a in actions["items"]] == [
-        ("title_meta", "rule_based"), ("indexability", "llm")]
-    assert actions["source"] == "llm (fake) + rule_based"
-
-
-def test_wrong_count_copied_from_example_list_is_dropped():
-    # Real llama3.2 output: the issue lists 5 example URLs, the model wrote "5 titles" (crawler: 17).
-    facts = {"site": "https://x.com/", "pages_crawled": 21, "overall_score": 84, "metrics": [
-        {"id": "title_meta", "name": "Title", "passed": False, "score": 36, "summary": "",
-         "issues": ["17 title(s) outside 30-60 chars: https://x.com/a (75 chars) (+12 more)",
-                    "10 meta description(s) outside 70-160 chars: https://x.com/b (201 chars) (+5 more)"]}]}
-    raw = json.dumps({"actions": [
-        {"metric": "title_meta", "fixes_issue": "17 title(s) outside 30-60 chars",
-         "title": "Shorten the 5 page titles that are too long"}]})
-    actions, warnings = validate_actions(raw, facts, "")
-    assert actions == [] and "['5']" in warnings[0]      # "5" exists in the OTHER issue: still rejected
-
-
-def test_rule_based_list_puts_failures_before_review_notes():
-    from seo_audit.llm import rule_based_actions
-    facts = {"metrics": [
-        {"id": "indexability", "name": "Indexability", "passed": True, "score": 100, "summary": "",
-         "issues": ["1 page(s) declare a canonical URL other than themselves"]},
-        {"id": "title_meta", "name": "Title and meta description", "passed": False, "score": 36, "summary": "",
-         "issues": ["17 title(s) outside 30-60 chars"]}]}
-    actions = rule_based_actions(facts)
-    assert [a["metric"] for a in actions] == ["title_meta", "indexability"]
-    assert actions[1]["title"].startswith("Review")
