@@ -2,8 +2,10 @@
 
 Each metric returns the same shape:
   id, name, mandatory, why_it_matters, how_measured, pass_rule,
-  passed (bool), score (0-100), summary (one line), issues (short strings
-  for the action list), details (raw per-page / per-link data).
+  passed (bool), score (0-100), summary (one line),
+  issues (problems that break the pass rule, short strings for the action list),
+  notes  (informational: worth a look, never a failure),
+  details (raw per-page / per-link data).
 """
 from urllib.parse import urlsplit
 
@@ -11,6 +13,7 @@ from . import config
 from .crawler import CrawlResult
 from .link_checker import LinkReport
 from .page_parser import is_noindex
+from .url_utils import dedup_key
 
 # AI assistants' *search / user-fetch* crawlers. Blocking these removes the site
 # from AI answers, so they are scored.
@@ -42,6 +45,13 @@ def _search_pages(crawl: CrawlResult) -> list:
     """Pages that can appear in search. Title/meta and structured data only matter there,
     so noindex pages (login, signup...) are not audited for them."""
     return [p for p in crawl.pages if not is_noindex(p)]
+
+
+def _same_page(a: str, b: str) -> bool:
+    """True if two URLs differ only by trailing slash, letter case, www or tracking parameters.
+    A canonical between such variants is correct (plausible.io/docs -> /docs/), not a note."""
+    norm = lambda u: dedup_key(u).rstrip("/").lower()
+    return norm(a) == norm(b)
 
 
 def _is_account_page(url: str) -> bool:
@@ -95,7 +105,7 @@ def title_meta(crawl: CrawlResult) -> dict:
     n = len(pages)
     excluded = len(crawl.pages) - n
     duplicates = {t: u for t, u in titles_seen.items() if len(u) > 1}
-    issues = []
+    issues, notes = [], []
     if missing_title:
         issues.append(f"{len(missing_title)} page(s) have no title: {_examples(missing_title)}")
     if long_title:
@@ -109,7 +119,8 @@ def title_meta(crawl: CrawlResult) -> dict:
     if short_meta:
         issues.append(f"{len(short_meta)} meta description(s) shorter than {config.META_MIN} chars: {_examples(short_meta)}")
     if duplicates:
-        issues.append(f"{len(duplicates)} title(s) are shared by several pages (informational)")
+        notes.append(f"{len(duplicates)} title(s) are shared by several pages: "
+                     + "; ".join(f"'{t}' on {_examples(u, 3)}" for t, u in list(duplicates.items())[:3]))
 
     both_ok = sum(1 for r in rows if r["title_pass"] and r["meta_pass"])
     return {
@@ -128,6 +139,7 @@ def title_meta(crawl: CrawlResult) -> dict:
                    f"meta descriptions OK on {meta_ok_count}."
                    + (f" {excluded} noindex page(s) not audited." if excluded else ""),
         "issues": issues,
+        "notes": notes,
         "details": {"pages": rows, "duplicate_titles": duplicates},
     }
 
@@ -140,8 +152,10 @@ def broken_links(report: LinkReport) -> dict:
               for b in report.broken[:10]]
     if n_broken > 10:
         issues.append(f"...and {n_broken - 10} more broken links")
+    notes = []
     if report.unverified:
-        issues.append(f"{len(report.unverified)} link(s) could not be verified (timeout or rate limit)")
+        notes.append(f"{len(report.unverified)} link(s) could not be verified (timeout or rate limit): "
+                     f"{_examples(u['url'] for u in report.unverified)}")
     return {
         "id": "broken_links",
         "name": "Broken internal links",
@@ -157,6 +171,7 @@ def broken_links(report: LinkReport) -> dict:
                    + (f"; {len(report.unverified)} unverified" if report.unverified else "")
                    + (f"; {report.not_checked} not checked (limit)" if report.not_checked else ""),
         "issues": issues,
+        "notes": notes,
         "details": {"checked": report.checked, "broken": report.broken, "unverified": report.unverified,
                     "not_checked_over_limit": report.not_checked,
                     "skipped_by_robots": report.skipped_by_robots},
@@ -178,14 +193,14 @@ def indexability(crawl: CrawlResult) -> dict:
             reasons.append("noindex")
         if not crawl.robots.can_fetch("Googlebot", p.url):
             reasons.append("blocked for Googlebot in robots.txt")
-        canonical_elsewhere = p.canonical is not None and p.canonical != p.url
+        canonical_elsewhere = p.canonical is not None and not _same_page(p.canonical, p.url)
         rows.append({"url": p.url, "indexable": not reasons, "reasons": reasons,
                      "canonical": p.canonical, "canonical_points_elsewhere": canonical_elsewhere,
                      "intentional": False})
         if reasons:
             blocked.append(f"{p.url} ({', '.join(reasons)})")
         elif canonical_elsewhere:
-            canonicalised.append(p.url)
+            canonicalised.append(f"{p.url} -> {p.canonical}")
 
     # Left out of the denominator: pages whose canonical points elsewhere (a deliberate
     # consolidation) and noindexed account pages (login, signup, cart...).
@@ -195,13 +210,13 @@ def indexability(crawl: CrawlResult) -> dict:
     home_ok = bool(home_row and home_row["indexable"])
     # Nothing left to count (every page canonicalised/intentional) means nothing is wrongly hidden.
     pct = _pct(indexable, len(considered)) if considered else 100
-    issues = []
+    issues, notes = [], []
     if not home_ok:
         issues.append(f"The home page {crawl.start_url} cannot be indexed")
     if blocked:
         issues.append(f"{len(blocked)} page(s) are hidden from search: {_examples(blocked)}")
     if canonicalised:
-        issues.append(f"{len(canonicalised)} page(s) declare a canonical URL other than themselves (check intended): "
+        notes.append(f"{len(canonicalised)} page(s) declare a canonical URL other than themselves (check intended): "
                       f"{_examples(canonicalised)}")
     if crawl.robots.status == "error":
         issues.append("robots.txt returned a server error; Google may pause crawling the whole site")
@@ -222,6 +237,7 @@ def indexability(crawl: CrawlResult) -> dict:
                    + (f"; {len(intentional)} account page(s) noindexed on purpose" if intentional else "")
                    + ("" if home_ok else "; HOME PAGE NOT INDEXABLE"),
         "issues": issues,
+        "notes": notes,
         "details": {"pages": rows, "robots_txt_status": crawl.robots.status},
     }
 
@@ -261,6 +277,7 @@ def ai_crawler_access(crawl: CrawlResult) -> dict:
         "summary": f"{sum(1 for b in bots if b['state'] == 'allowed')} of {len(bots)} AI search crawlers fully allowed"
                    + (f"; robots.txt {crawl.robots.status}" if crawl.robots.status != "ok" else ""),
         "issues": issues,
+        "notes": [],
         "details": {"search_bots": bots, "training_bots_info_only": training,
                     "robots_txt_status": crawl.robots.status, "sitemaps_declared": crawl.robots.sitemaps},
     }
@@ -305,6 +322,7 @@ def structured_data(crawl: CrawlResult) -> dict:
         "score": pct,
         "summary": f"{passing} of {n} pages have valid JSON-LD; home page types: {', '.join(home_types) or 'none'}",
         "issues": issues,
+        "notes": [],
         "details": {"pages": rows, "home_page_types": home_types},
     }
 

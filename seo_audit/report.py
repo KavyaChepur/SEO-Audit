@@ -47,6 +47,9 @@ def to_markdown(audit: dict) -> str:
         if m["issues"]:
             out.append("- **Issues:**")
             out += [f"  - {_cell(i)}" for i in m["issues"]]
+        if m.get("notes"):
+            out.append("- **Notes (informational):**")
+            out += [f"  - {_cell(n)}" for n in m["notes"]]
         d = m["details"]
         if m["id"] == "title_meta":
             out += ["", "| Page | Title (len) | Meta description (len) |", "|---|---|---|"]

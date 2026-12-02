@@ -107,11 +107,17 @@ def site_key(host: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
+# Marketing tracking parameters: same page, different URL.
+TRACKING_PARAMS = ("utm_", "gclid", "fbclid", "msclkid", "mc_cid", "mc_eid", "_ga")
+
+
 def dedup_key(url: str) -> str:
-    """Key used to avoid crawling the same page twice: ignores a leading 'www.'."""
+    """Key used to avoid crawling the same page twice: ignores a leading 'www.' and
+    tracking parameters (notebook.google.com/?utm_source=... was crawled as a 2nd page)."""
     parts = urlsplit(url)
     netloc = site_key(parts.hostname or "") + (f":{parts.port}" if parts.port else "")
-    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, ""))
+    kept = [p for p in parts.query.split("&") if p and not p.lower().startswith(TRACKING_PARAMS)]
+    return urlunsplit((parts.scheme, netloc, parts.path, "&".join(kept), ""))
 
 
 def is_internal(url: str, site_host: str) -> bool:

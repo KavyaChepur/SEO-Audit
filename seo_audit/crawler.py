@@ -127,6 +127,7 @@ def crawl(start_url: str, client: httpx.Client, max_pages: int = config.DEFAULT_
     queue = deque()
     queued = {dedup_key(start_url), dedup_key(home)}   # www./apex variants count once
     pending = [(home, first, body)]                # first page already fetched
+    audited = set()                                # dedup keys of pages already parsed
     fetched_count = 1
 
     while pending or queue:
@@ -159,6 +160,13 @@ def crawl(start_url: str, client: httpx.Client, max_pages: int = config.DEFAULT_
         if html is None:
             result.non_html.append(url)
             continue
+
+        # Last line of defence against duplicates, whatever the route: a link, a redirect
+        # (notebook.google.com/download -> /?utm_source=...), www vs apex.
+        key = dedup_key(res.final_url)
+        if key in audited:
+            continue
+        audited.add(key)
 
         page: PageData = parse_page(res.final_url, res.status, html, res.headers)
         result.pages.append(page)

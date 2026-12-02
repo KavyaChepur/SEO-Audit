@@ -88,6 +88,7 @@ function render(a, out) {
     c.appendChild(h);
     c.appendChild(el('p', m.summary));
     if (m.issues.length) { const ul = el('ul'); m.issues.forEach(i => ul.appendChild(el('li', i))); c.appendChild(ul); }
+    if (m.notes && m.notes.length) { const ul = el('ul', undefined, 'muted'); m.notes.forEach(n => ul.appendChild(el('li', 'note: ' + n))); c.appendChild(ul); }
     const d = el('details'); d.appendChild(el('summary', 'How this is measured and details'));
     d.appendChild(el('p', 'Why: ' + m.why_it_matters)); d.appendChild(el('p', 'How: ' + m.how_measured));
     d.appendChild(el('p', 'Pass rule: ' + m.pass_rule));

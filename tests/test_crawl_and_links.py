@@ -98,3 +98,24 @@ def test_network_failure_raises_site_unreachable(audit_site):
     with pytest.raises(SiteUnreachableError) as err:
         audit_site(Down({}))
     assert err.value.code == "site_unreachable"
+
+
+def test_tracking_parameter_url_is_not_crawled_as_a_second_page(audit_site):
+    # Real case (notebook.google.com): the home page links to itself with ?utm_source=...,
+    # which was audited as a 2nd page, doubling the title issue and creating a "shared title".
+    site = FakeSite({"/": page(html(body='<a href="/?utm_source=web&utm_medium=x">Get the app</a>'
+                                         '<a href="/pricing?gclid=abc">Pricing</a>')),
+                     "/pricing?gclid=abc": page(html(title="Pricing plans for teams of every size"))})
+    audit = audit_site(site)
+    # The only URL for /pricing carries a tracking parameter, so it is still crawled (once).
+    assert sorted(audit["crawl"]["pages"]) == [f"{BASE}/", f"{BASE}/pricing?gclid=abc"]
+    assert not metric(audit, "title_meta")["notes"]
+
+
+def test_redirect_to_tracking_url_of_home_page_is_not_a_second_page(audit_site):
+    # Real case: notebook.google.com/download redirects to /?utm_source=...&utm_campaign=download_action
+    site = FakeSite({"/": page(html(body='<a href="/download">Download</a>')),
+                     "/download": {"status": 302, "body": "", "headers": {"location": f"{BASE}/?utm_source=nlm_web"}},
+                     "/?utm_source=nlm_web": page(html())})
+    audit = audit_site(site)
+    assert audit["crawl"]["pages"] == [f"{BASE}/"]

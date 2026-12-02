@@ -97,3 +97,18 @@ def test_noindexed_account_pages_are_intended_and_not_audited_for_titles(audit_s
     assert rows[f"{BASE}/login"]["intentional"] is True
     assert rows[f"{BASE}/features"]["reasons"] == ["noindex"]
     assert idx["score"] == 50 and not idx["passed"]                                 # 1 of 2 counted pages
+
+
+def test_canonical_to_url_variant_is_correct_not_a_note(audit_site):
+    # Real case: plausible.io/docs declares /docs/ as canonical. Groq then advised "point it to
+    # itself", which is wrong. Variants (slash, case, tracking params) are now recognised in code.
+    site = FakeSite({
+        "/": page(html(body='<a href="/docs">Docs</a> <a href="/old">Old</a>')),
+        "/docs": page(html(head_extra=JSONLD + '<link rel="canonical" href="/docs/">')),
+        "/old": page(html(head_extra=JSONLD + '<link rel="canonical" href="/new-page">')),
+    })
+    idx = metric(audit_site(site), "indexability")
+    rows = {r["url"]: r for r in idx["details"]["pages"]}
+    assert rows[f"{BASE}/docs"]["canonical_points_elsewhere"] is False
+    assert idx["notes"] == [f"1 page(s) declare a canonical URL other than themselves (check intended): "
+                            f"{BASE}/old -> {BASE}/new-page"]
