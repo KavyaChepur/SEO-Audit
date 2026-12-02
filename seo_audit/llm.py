@@ -183,6 +183,17 @@ def build_candidates(facts: dict) -> list:
     return candidates
 
 
+def _subject_problem(cand: dict):
+    """For title/meta candidates: the wording must name the right element, and a
+    length problem must not be worded as 'add' (llama3.2 wrote 'Add meta description'
+    for '17 title(s) longer than 60 chars')."""
+    if cand["metric"] != "title_meta":
+        return None
+    issue = cand["issue"].lower()
+    subject = "meta description" if "meta description" in issue else "title"
+    return subject, ("longer than" in issue or "shorter than" in issue)
+
+
 def validate_actions(raw: str, candidates: list, guidance_text: str):
     """Parse and check LLM output against the code-built candidates. Returns (actions, warnings)."""
     warnings = []
@@ -217,6 +228,13 @@ def validate_actions(raw: str, candidates: list, guidance_text: str):
         if invented:
             warnings.append(f"Dropped action '{title[:60]}': numbers {invented} are not in the crawler issue")
             continue
+        subject = _subject_problem(cand)
+        if subject:
+            word, is_length = subject
+            low = title.lower()
+            if word not in low or (is_length and low.split()[0] in ("add", "create", "write")):
+                warnings.append(f"Dropped action '{title[:60]}': does not match the issue '{cand['issue'][:50]}'")
+                continue
         off_topic = _off_topic_words(cand["metric"], texts)
         if off_topic:
             warnings.append(f"Dropped action '{title[:60]}': it is about {cand['metric']} but mentions {off_topic}")
@@ -227,14 +245,18 @@ def validate_actions(raw: str, candidates: list, guidance_text: str):
             "why": str(item.get("why", "")).strip(), "how": str(item.get("how", "")).strip(),
             "owner": _pick(item.get("owner"), ("marketing", "content", "engineering"), "marketing"),
             "effort": _pick(item.get("effort"), ("low", "medium", "high"), "medium"),
-            "source": "llm", "_failed": cand["metric_failed"],
+            "source": "llm", "metric_failed": cand["metric_failed"], "_cid": cid,
         })
     # Failed metrics first (an informational note never outranks a failed check); otherwise LLM order.
-    actions.sort(key=lambda a: not a.pop("_failed"))
-    actions = actions[:MAX_ACTIONS]
+    actions = sorted(actions, key=lambda a: not a["metric_failed"])[:MAX_ACTIONS]
+    covered_ids = {a.pop("_cid") for a in actions}
+    _renumber(actions)
+    return actions, warnings, covered_ids
+
+
+def _renumber(actions: list) -> None:
     for i, a in enumerate(actions, 1):
         a["priority"] = i
-    return actions, warnings
 
 
 _FALLBACK = {
@@ -257,28 +279,29 @@ _FALLBACK = {
 _FALLBACK_ORDER = ["indexability", "broken_links", "title_meta", "ai_crawler_access", "structured_data"]
 
 
-def rule_based_actions(facts: dict) -> list:
-    """Deterministic list: failing metrics first (in _FALLBACK_ORDER), then a 'review'
-    item for metrics that pass but carry an informational note."""
-    by_id = {m["id"]: m for m in facts["metrics"]}
-    failing, review = [], []
-    for mid in _FALLBACK_ORDER:
-        m = by_id.get(mid)
-        if not m or (m["passed"] and not m["issues"]):
+def rule_based_actions(facts: dict, skip_ids=frozenset()) -> list:
+    """Deterministic list, one item per crawler issue: failed metrics first (in
+    _FALLBACK_ORDER), then 'review' items for metrics that pass with a note."""
+    order = {mid: i for i, mid in enumerate(_FALLBACK_ORDER)}
+    candidates = sorted(build_candidates(facts), key=lambda c: (not c["metric_failed"], order[c["metric"]]))
+    actions = []
+    for c in candidates:
+        if c["id"] in skip_ids:
             continue
-        if not m["passed"]:
-            title, owner, effort, why, how = _FALLBACK[mid]
-            failing.append({"metric": mid, "title": title, "why": why, "how": how, "owner": owner,
-                            "effort": effort, "source": "rule_based", "fixes_issue": m["issues"][0] if m["issues"] else m["summary"]})
+        head = c["issue"].split(":")[0]
+        _, owner, effort, why, how = _FALLBACK[c["metric"]]
+        if c["metric_failed"]:
+            actions.append({"metric": c["metric"], "title": f"Fix: {head}", "why": why, "how": how,
+                            "owner": owner, "effort": effort, "source": "rule_based", "fixes_issue": c["issue"],
+                            "metric_failed": True})
         else:
-            owner = _FALLBACK[mid][1]
-            review.append({"metric": mid, "title": f"Review the {m['name'].lower()} note (metric passes)",
-                           "why": "Not a failure, but worth a quick check that it is intended.",
-                           "how": "Open the pages listed and confirm the setup is deliberate.",
-                           "owner": owner, "effort": "low", "source": "rule_based", "fixes_issue": m["issues"][0]})
-    actions = (failing + review)[:MAX_ACTIONS]
-    for i, a in enumerate(actions, 1):
-        a["priority"] = i
+            actions.append({"metric": c["metric"], "title": f"Review: {head}",
+                            "why": "Not a failure, but worth a quick check that it is intended.",
+                            "how": "Open the pages listed and confirm the setup is deliberate.",
+                            "owner": owner, "effort": "low", "source": "rule_based", "fixes_issue": c["issue"],
+                            "metric_failed": False})
+    actions = actions[:MAX_ACTIONS]
+    _renumber(actions)
     return actions
 
 
@@ -310,16 +333,14 @@ def generate_actions(audit: dict, llm=None, kb: KnowledgeBase | None = None) -> 
                 f"\n\nGUIDANCE:\n{guidance}\n\nReturn the JSON now.")
         try:
             raw = llm.complete(SYSTEM_PROMPT, user)
-            items, warnings = validate_actions(raw, candidates, guidance)
+            items, warnings, covered_ids = validate_actions(raw, candidates, guidance)
             result["warnings"].extend(warnings)
             if items:
-                # Every failed metric gets an action: top up with rule-based ones the LLM missed.
-                covered = {a["metric"] for a in items}
-                failed_ids = {m["id"] for m in facts["metrics"] if not m["passed"]}
-                extra = [a for a in rule_based_actions(facts) if a["metric"] in failed_ids - covered]
-                items = sorted(items + extra, key=lambda a: a["metric"] not in failed_ids)[:MAX_ACTIONS]
-                for i, a in enumerate(items, 1):
-                    a["priority"] = i
+                # Every failed issue the LLM did not cover gets a rule-based item, so dropping
+                # a bad LLM action never hides a problem. Stable sort: failures first.
+                extra = [a for a in rule_based_actions(facts, skip_ids=covered_ids) if a["metric_failed"]]
+                items = sorted(items + extra, key=lambda a: not a["metric_failed"])[:MAX_ACTIONS]
+                _renumber(items)
                 result.update(source=f"llm ({llm.name})" + (" + rule_based" if extra else ""), items=items)
                 return result
             result["warnings"].append("LLM returned no usable actions; using rule-based list")

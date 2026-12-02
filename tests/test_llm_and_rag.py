@@ -71,7 +71,7 @@ def test_invented_or_wrongly_copied_numbers_are_dropped():
         {"id": "A1", "title": "Shorten the 17 titles longer than 60 characters"},
         {"id": "A9", "title": "Add schema"},                                   # no such candidate
     ]})
-    actions, warnings = validate_actions(raw, c, guidance_text="")
+    actions, warnings, _ = validate_actions(raw, c, guidance_text="")
     assert [a["title"] for a in actions] == ["Shorten the 17 titles longer than 60 characters"]
     assert any("['5']" in w for w in warnings) and any("35" in w for w in warnings)
     assert any("'A9'" in w for w in warnings)
@@ -85,7 +85,7 @@ def test_action_mixing_another_metrics_advice_is_dropped():
         {"id": "A2", "title": "Add JSON-LD structured data to all pages"},
         {"id": "A2", "title": "Remove the noindex tag from the pricing page"},
     ]})
-    actions, warnings = validate_actions(raw, c, "")
+    actions, warnings, _ = validate_actions(raw, c, "")
     assert [a["title"] for a in actions] == ["Remove the noindex tag from the pricing page"]
     assert len(warnings) == 2
 
@@ -124,3 +124,26 @@ def test_retrieval_finds_relevant_guidance():
     # Query shaped the way generate_actions builds it: metric name + issue strings.
     top = kb.retrieve("AI search crawler access robots.txt blocks PerplexityBot (blocked; Perplexity answers)", k=1)
     assert top[0].title == "Allowing AI search crawlers"
+
+
+def test_wording_must_match_the_candidate_subject():
+    # Real llama3.2 output (5 of 5 runs): candidate "17 title(s) longer than 60 chars"
+    # worded as "Add meta description to highest-traffic pages".
+    c = build_candidates(facts_with(("title_meta", False, ["17 title(s) longer than 60 chars: https://x.com/a"])))
+    raw = json.dumps({"actions": [
+        {"id": "A1", "title": "Add meta description to highest-traffic pages"},
+        {"id": "A1", "title": "Add titles to the pages"},
+        {"id": "A1", "title": "Shorten page titles to fit search results"},
+    ]})
+    actions, warnings, covered = validate_actions(raw, c, "")
+    assert [a["title"] for a in actions] == ["Shorten page titles to fit search results"]
+    assert covered == {"A1"} and len(warnings) == 2
+
+
+def test_dropped_llm_action_is_replaced_so_no_failure_is_hidden(audit_site):
+    site = FakeSite({"/": page(html(title="T" * 70, meta=None))})       # A1 = no meta, A2 = long title
+    reply = json.dumps({"actions": [{"id": "A2", "title": "Add meta description to key pages"},   # wrong: dropped
+                                    {"id": "A1", "title": "Write a meta description for the home page"}]})
+    actions = audit_site(site, llm=FakeLLM(reply))["actions"]
+    assert [(a["source"], a["fixes_issue"][:20]) for a in actions["items"]] == [
+        ("llm", "1 page(s) have no me"), ("rule_based", "1 title(s) longer th")]
