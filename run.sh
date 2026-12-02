@@ -8,6 +8,13 @@ URL="http://127.0.0.1:${PORT}"
 
 source .venv/bin/activate
 
+# A server paused with Ctrl+Z keeps the port but never answers: the page then loads forever.
+if (ss -ltn 2>/dev/null || netstat -ltn 2>/dev/null) | grep -q ":${PORT} "; then
+  echo "Port ${PORT} is already in use (often an old server paused with Ctrl+Z)."
+  echo "Stop it with:  pkill -f 'uvicorn seo_audit.api:app'   or use another port:  ./run.sh 8001"
+  exit 1
+fi
+
 # Open the browser in the background as soon as /health answers.
 (
   for _ in $(seq 1 30); do
