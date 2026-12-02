@@ -27,6 +27,9 @@ Robots.txt Disallow rules stop crawlers from reading pages. A page blocked in ro
 ## Canonical tags
 The rel canonical link tells search engines which URL is the main version of duplicate or similar pages. URL variants of the same page, such as URLs with tracking parameters (utm_source, gclid), a trailing slash or a different letter case, SHOULD point their canonical to the clean main URL: that is correct and needs no fix. A unique page that should rank should point its canonical to itself. Only a canonical from a unique page to a different page is a mistake, because it asks search engines to drop that page.
 
+## Canonical URL that redirects
+A canonical URL must answer HTTP 200 directly. If the page says its canonical is /pricing/ but /pricing/ redirects to /pricing/?country=IN, search engines receive two opposite signals and may pick the wrong URL or ignore the canonical. Fix it on the server: serve the clean canonical URL without a redirect, and keep tracking or country information out of the URL (use cookies or headers). If the redirect depends on the visitor's country, check what Googlebot receives, because Google mostly crawls from the United States.
+
 ## Allowing AI search crawlers
 AI assistants cite pages that their search crawlers can read. OAI-SearchBot powers ChatGPT search and ChatGPT-User fetches pages users ask about; PerplexityBot powers Perplexity; Claude-SearchBot powers Claude search; Bingbot feeds Microsoft Copilot; Google AI Overviews use the normal Googlebot. Blocking these in robots.txt removes the brand from AI answers. Training crawlers such as GPTBot, ClaudeBot, Google-Extended and CCBot are separate: a company can block training while still allowing search crawlers. Also check CDN or firewall bot-blocking settings, which can block AI crawlers even when robots.txt allows them.
 

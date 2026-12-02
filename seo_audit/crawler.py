@@ -18,7 +18,8 @@ import httpx
 from . import config
 from .page_parser import PageData, parse_page
 from .robots import RobotsTxt
-from .url_utils import dedup_key, is_internal, normalize_url, site_key
+from .url_utils import (dedup_key, is_internal, normalize_url, params_dropped_by_canonical,
+                        site_key, strip_params)
 
 
 class SiteUnreachableError(Exception):
@@ -50,6 +51,7 @@ class CrawlResult:
     non_html: list = field(default_factory=list)
     truncated: bool = False                            # True if more internal pages were queued than crawled
     queued_not_crawled: int = 0
+    ignored_params: set = field(default_factory=set)   # site-specific params learned from canonicals
 
 
 def make_client(transport=None) -> httpx.Client:
@@ -132,7 +134,9 @@ def crawl(start_url: str, client: httpx.Client, max_pages: int = config.DEFAULT_
     result.fetches[home] = first
 
     queue = deque()
-    queued = {dedup_key(start_url), dedup_key(home)}   # www./apex variants count once
+    ignored = result.ignored_params                # grows as canonical tags teach us
+    key = lambda u: dedup_key(u, ignored)          # noqa: E731
+    queued = {key(start_url), key(home)}           # www./apex variants count once
     pending = [(home, first, body)]                # first page already fetched
     audited = set()                                # dedup keys of pages already parsed
     fetched_count = 1
@@ -145,8 +149,9 @@ def crawl(start_url: str, client: httpx.Client, max_pages: int = config.DEFAULT_
                 result.truncated = True
                 result.queued_not_crawled = len(queue)
                 break
-            url = queue.popleft()
-            if url in result.fetches:      # already reached via an earlier redirect
+            # Queued before we learned a parameter? Fetch the clean URL, once.
+            url = strip_params(queue.popleft(), ignored)
+            if url in result.fetches or key(url) in audited:
                 continue
             if delay:
                 time.sleep(delay)
@@ -157,7 +162,7 @@ def crawl(start_url: str, client: httpx.Client, max_pages: int = config.DEFAULT_
                 # Redirected (e.g. /pricing -> /pricing/). Audit the target once only.
                 if res.final_url in result.fetches:
                     continue
-                queued.add(dedup_key(res.final_url))
+                queued.add(key(res.final_url))
                 result.fetches[res.final_url] = res
                 if not is_internal(res.final_url, site_host):
                     continue
@@ -170,22 +175,32 @@ def crawl(start_url: str, client: httpx.Client, max_pages: int = config.DEFAULT_
 
         # Last line of defence against duplicates, whatever the route: a link, a redirect
         # (notebook.google.com/download -> /?utm_source=...), www vs apex.
-        key = dedup_key(res.final_url)
-        if key in audited:
+        if key(res.final_url) in audited:
             continue
-        audited.add(key)
+        audited.add(key(res.final_url))
 
         page: PageData = parse_page(res.final_url, res.status, html, res.headers)
         result.pages.append(page)
+        if page.canonical:
+            ignored |= params_dropped_by_canonical(page.url, page.canonical)
 
         for link in page.links:
             target = link.url
-            if dedup_key(target) in queued or not is_internal(target, site_host) or not _looks_like_page(target):
+            if key(target) in queued or not is_internal(target, site_host) or not _looks_like_page(target):
                 continue
-            queued.add(dedup_key(target))
+            queued.add(key(target))
+            target = strip_params(target, ignored)
             if not robots.can_fetch(config.BOT_TOKEN, target):
                 result.skipped_by_robots.append(target)
                 continue
             queue.append(target)
 
+    # Pages audited before a parameter was learned may be variants of each other
+    # (/sign-up/?source=SC and /sign-up/?ref=domain&source=SC): keep the first of each.
+    unique, seen = [], set()
+    for p in result.pages:
+        if key(p.url) not in seen:
+            seen.add(key(p.url))
+            unique.append(p)
+    result.pages = unique
     return result

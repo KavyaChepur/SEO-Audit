@@ -18,7 +18,11 @@ import re
 
 import httpx
 
+from . import config
 from .rag import KnowledgeBase
+
+# The brief's pass-rule bounds: an action may always quote them ("aim for 30-60 characters").
+RULE_NUMBERS = {str(n) for n in (config.TITLE_MIN, config.TITLE_MAX, config.META_MIN, config.META_MAX)}
 
 MAX_ACTIONS = 5
 
@@ -33,6 +37,8 @@ Rules:
   only say "add" when something is missing.
 - Do not write any number unless it appears in that candidate's issue text.
 - Use only the guidance for that candidate's metric; do not mix in advice about other metrics.
+- A candidate whose metric_failed is false is informational: word it as a check ("Confirm...", "Check...",
+  "Review..."), not as a definite error, because the crawler cannot know whether it is intended.
 - Respond with JSON only, in this exact shape:
 {"actions": [{"id": "<candidate id>", "title": "<imperative, max 12 words>",
   "why": "<one sentence, business impact>", "how": "<one or two concrete sentences>",
@@ -232,7 +238,7 @@ def validate_actions(raw: str, candidates: list, guidance_text: str):
         texts = " ".join(str(item.get(k, "")) for k in ("title", "why", "how"))
         # Numbers must come from THIS candidate's issue (or the guidance). Checking against all
         # facts was too loose: "shorten the 5 titles" (crawler: 17) passed via another issue's "+5 more".
-        invented = sorted(_numbers(texts) - _numbers(cand["issue"]) - guidance_numbers)
+        invented = sorted(_numbers(texts) - _numbers(cand["issue"]) - guidance_numbers - RULE_NUMBERS)
         if invented:
             warnings.append(f"Dropped action '{title[:60]}': numbers {invented} are not in the crawler issue")
             continue
@@ -321,7 +327,10 @@ def generate_actions(audit: dict, llm=None, kb: KnowledgeBase | None = None) -> 
     # guidance is labelled with the metric it belongs to.
     sections, used = [], []
     for m in failing:
-        for c in kb.retrieve(m["name"] + " " + " ".join(m["issues"] + m.get("notes", [])), k=2):
+        # URLs are left out of the query: words like 'website' or 'sign-in' in page addresses
+        # pulled in unrelated guidance (website.com titles retrieved 'Adding structured data').
+        query = re.sub(r"https?://\S+", " ", m["name"] + " " + " ".join(m["issues"] + m.get("notes", [])))
+        for c in kb.retrieve(query, k=2):
             sections.append(f"### For metric '{m['id']}': {c.title}\n{c.text}")
             if c.title not in used:
                 used.append(c.title)

@@ -167,3 +167,17 @@ def test_adding_words_to_a_too_short_title_is_accepted():
     c = build_candidates(facts_with(("title_meta", False, ["1 title(s) shorter than 30 chars: https://x.com/ (15 chars)"])))
     actions, warnings, _ = validate_actions(json.dumps({"actions": [{"id": "A1", "title": "Add longer title tag to homepage"}]}), c, "")
     assert [a["title"] for a in actions] == ["Add longer title tag to homepage"] and not warnings
+
+
+def test_pass_rule_numbers_are_allowed_and_urls_do_not_steer_retrieval():
+    c = build_candidates(facts_with(("title_meta", False, ["3 title(s) shorter than 30 chars: https://x.com/sign-in/ (20 chars)"])))
+    raw = json.dumps({"actions": [{"id": "A1", "title": "Lengthen titles under 30 characters",
+                                   "how": "Aim for 30-60 characters."}]})
+    actions, warnings, _ = validate_actions(raw, c, "")
+    assert len(actions) == 1 and not warnings
+    from seo_audit.llm import generate_actions
+    audit = {"site": "https://www.website.com/", "crawl": {"pages_crawled": 3}, "overall": {"score": 90},
+             "metrics": [{"id": "title_meta", "name": "Title and meta description", "passed": False, "score": 80,
+                          "summary": "", "notes": [], "issues": [
+                              "3 title(s) shorter than 30 chars: https://www.website.com/website-builder/sign-in/ (20 chars)"]}]}
+    assert "Writing a good title tag" in generate_actions(audit, llm=None)["grounded_on"]

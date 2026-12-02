@@ -47,10 +47,11 @@ def _search_pages(crawl: CrawlResult) -> list:
     return [p for p in crawl.pages if not is_noindex(p)]
 
 
-def _same_page(a: str, b: str) -> bool:
-    """True if two URLs differ only by trailing slash, letter case, www or tracking parameters.
-    A canonical between such variants is correct (plausible.io/docs -> /docs/), not a note."""
-    norm = lambda u: dedup_key(u).rstrip("/").lower()
+def _same_page(a: str, b: str, ignored=frozenset()) -> bool:
+    """True if two URLs differ only by trailing slash, letter case, www, tracking parameters or
+    parameters the site's canonicals ignore. A canonical between such variants is correct
+    (plausible.io/docs -> /docs/, website.com/x/?source=SC -> /x/), not a note."""
+    norm = lambda u: dedup_key(u, ignored).rstrip("/").lower()   # noqa: E731
     return norm(a) == norm(b)
 
 
@@ -193,7 +194,7 @@ def indexability(crawl: CrawlResult) -> dict:
             reasons.append("noindex")
         if not crawl.robots.can_fetch("Googlebot", p.url):
             reasons.append("blocked for Googlebot in robots.txt")
-        canonical_elsewhere = p.canonical is not None and not _same_page(p.canonical, p.url)
+        canonical_elsewhere = p.canonical is not None and not _same_page(p.canonical, p.url, crawl.ignored_params)
         rows.append({"url": p.url, "indexable": not reasons, "reasons": reasons,
                      "canonical": p.canonical, "canonical_points_elsewhere": canonical_elsewhere,
                      "intentional": False})
@@ -218,6 +219,18 @@ def indexability(crawl: CrawlResult) -> dict:
     if canonicalised:
         notes.append(f"{len(canonicalised)} page(s) declare a canonical URL other than themselves (check intended): "
                       f"{_examples(canonicalised)}")
+    # A canonical URL should answer 200 itself. website.com: every page names /x/ as canonical,
+    # but /x/ answers 302 -> /x/?source=SC&country=IN: conflicting signals for search engines.
+    redirecting = []
+    for p in crawl.pages:
+        target = crawl.fetches.get(p.canonical) if p.canonical else None
+        if target and target.status and target.status < 400 and target.final_url != p.canonical:
+            entry = f"{p.canonical} -> {target.final_url}"
+            if entry not in redirecting:
+                redirecting.append(entry)
+    if redirecting:
+        notes.append(f"{len(redirecting)} canonical URL(s) redirect elsewhere instead of answering directly "
+                     f"(may depend on visitor country): {_examples(redirecting)}")
     if crawl.robots.status == "error":
         issues.append("robots.txt returned a server error; Google may pause crawling the whole site")
     return {
@@ -238,7 +251,8 @@ def indexability(crawl: CrawlResult) -> dict:
                    + ("" if home_ok else "; HOME PAGE NOT INDEXABLE"),
         "issues": issues,
         "notes": notes,
-        "details": {"pages": rows, "robots_txt_status": crawl.robots.status},
+        "details": {"pages": rows, "robots_txt_status": crawl.robots.status,
+                    "redirecting_canonicals": redirecting},
     }
 
 

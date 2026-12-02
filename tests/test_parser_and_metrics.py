@@ -112,3 +112,15 @@ def test_canonical_to_url_variant_is_correct_not_a_note(audit_site):
     assert rows[f"{BASE}/docs"]["canonical_points_elsewhere"] is False
     assert idx["notes"] == [f"1 page(s) declare a canonical URL other than themselves (check intended): "
                             f"{BASE}/old -> {BASE}/new-page"]
+
+
+def test_canonical_that_redirects_is_reported_as_a_note(audit_site):
+    # Real case (website.com): /x/ declares canonical /x/, but /x/ answers 302 -> /x/?source=SC.
+    site = FakeSite({
+        "/": {"status": 302, "body": "", "headers": {"location": f"{BASE}/?source=SC"}},
+        "/?source=SC": page(html(head_extra=JSONLD + f'<link rel="canonical" href="{BASE}/">')),
+    })
+    idx = metric(audit_site(site), "indexability")
+    assert idx["passed"]
+    assert idx["details"]["redirecting_canonicals"] == [f"{BASE}/ -> {BASE}/?source=SC"]
+    assert "redirect elsewhere" in idx["notes"][0]

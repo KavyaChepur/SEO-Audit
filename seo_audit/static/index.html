@@ -203,6 +203,8 @@ function render(a) {
     chip(`${a.overall.metrics_passed}/${a.metrics.length} metrics pass`),
     chip(`${a.crawl.pages_crawled} page${a.crawl.pages_crawled === 1 ? '' : 's'} crawled` + (a.crawl.truncated ? ' (limit reached)' : '')),
     chip(`robots.txt: ${a.crawl.robots_txt}`),
+    a.crawl.ignored_url_parameters && a.crawl.ignored_url_parameters.length
+      ? chip('ignored URL params: ' + a.crawl.ignored_url_parameters.join(', ')) : null,
     chip(`${a.duration_seconds}s`)));
   if (a.crawl.pages_crawled < 5) add(right, el('p',
     'Only a few pages could be crawled: the score describes those pages only (the site may rely on JavaScript or a login).', 'muted'));
@@ -278,6 +280,14 @@ function render(a) {
       det.pages.map(r => [r.url, mark(r.pass, r.pass ? 'yes' : 'no'), r.types.join(', ')])));
     add(c, d); out.appendChild(c);
   });
+
+  // What this audit could not see
+  if (a.limitations && a.limitations.length) {
+    const lim = el('section', null, 'card');
+    add(lim, el('h2', 'Limitations of this audit'));
+    const ul = el('ul', null, 'issues'); a.limitations.forEach(x => add(ul, el('li', x, 'note'))); add(lim, ul);
+    out.appendChild(lim);
+  }
 
   // Raw JSON for the curious / the demo
   const raw = el('section', null, 'card');

@@ -14,7 +14,7 @@ import httpx
 
 from . import config
 from .crawler import CrawlResult
-from .url_utils import is_internal
+from .url_utils import dedup_key, is_internal
 
 
 @dataclass
@@ -44,17 +44,24 @@ def _check_one(client: httpx.Client, url: str):
 def check_links(crawl: CrawlResult, client: httpx.Client,
                 max_checks: int = config.MAX_LINK_CHECKS,
                 workers: int = config.LINK_CHECK_WORKERS) -> LinkReport:
-    sources = defaultdict(set)
+    # Links that differ only by ignored parameters (?source=SC&country=IN) are one target:
+    # check one representative URL per target, but keep every page it was found on.
+    ign = crawl.ignored_params
+    sources, representative = defaultdict(set), {}
     for page in crawl.pages:
         for link in page.links:
             if is_internal(link.url, crawl.site_host):
-                sources[link.url].add(page.url)
+                k = dedup_key(link.url, ign)
+                sources[k].add(page.url)
+                representative.setdefault(k, link.url)
+    fetched = {dedup_key(u, ign): res for u, res in crawl.fetches.items()}
 
     report = LinkReport()
     statuses: dict = {}
     to_check = []
-    for url in sorted(sources):
-        known = crawl.fetches.get(url)
+    for k in sorted(sources):
+        url = representative[k]
+        known = fetched.get(k)
         if known is not None:
             statuses[url] = (known.status, known.error)       # fetched during the crawl
         elif not crawl.robots.can_fetch(config.BOT_TOKEN, url):
@@ -69,9 +76,10 @@ def check_links(crawl: CrawlResult, client: httpx.Client,
             for url, outcome in zip(to_check, pool.map(lambda u: _check_one(client, u), to_check)):
                 statuses[url] = outcome
 
+    key_of = {representative[k]: k for k in representative}
     for url, (status, error) in sorted(statuses.items()):
         report.checked += 1
-        found_on = sorted(sources[url])
+        found_on = sorted(sources[key_of[url]])
         if status is None:
             report.unverified.append({"url": url, "reason": error or "network_error", "found_on": found_on})
         elif status == 429:

@@ -8,7 +8,7 @@ Two jobs:
 """
 import ipaddress
 import socket
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urljoin, urlsplit, urlunsplit
 
 
 class InvalidURLError(ValueError):
@@ -111,13 +111,37 @@ def site_key(host: str) -> str:
 TRACKING_PARAMS = ("utm_", "gclid", "fbclid", "msclkid", "mc_cid", "mc_eid", "_ga")
 
 
-def dedup_key(url: str) -> str:
-    """Key used to avoid crawling the same page twice: ignores a leading 'www.' and
-    tracking parameters (notebook.google.com/?utm_source=... was crawled as a 2nd page)."""
+def _param_name(pair: str) -> str:
+    return pair.split("=", 1)[0].lower()
+
+
+def strip_params(url: str, names) -> str:
+    """The URL without the query parameters in `names` (and without standard tracking ones)."""
     parts = urlsplit(url)
+    kept = [p for p in parts.query.split("&")
+            if p and not _param_name(p).startswith(TRACKING_PARAMS) and _param_name(p) not in names]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, "&".join(kept), ""))
+
+
+def dedup_key(url: str, ignored=frozenset()) -> str:
+    """Key used to avoid crawling the same page twice: ignores a leading 'www.', standard
+    tracking parameters (notebook.google.com/?utm_source=...) and the site-specific
+    parameters in `ignored` (learned from canonical tags, see params_dropped_by_canonical)."""
+    parts = urlsplit(strip_params(url, ignored))
     netloc = site_key(parts.hostname or "") + (f":{parts.port}" if parts.port else "")
-    kept = [p for p in parts.query.split("&") if p and not p.lower().startswith(TRACKING_PARAMS)]
-    return urlunsplit((parts.scheme, netloc, parts.path, "&".join(kept), ""))
+    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, ""))
+
+
+def params_dropped_by_canonical(url: str, canonical: str) -> set:
+    """Parameters a page itself says do not change it: its canonical is the same path with
+    those parameters removed. website.com links everywhere to '?source=SC&country=IN' and
+    each such page declares the clean URL as canonical -> {'source', 'country'}."""
+    a, b = urlsplit(url), urlsplit(canonical)
+    if site_key(a.hostname or "") != site_key(b.hostname or "") or a.path.rstrip("/") != b.path.rstrip("/"):
+        return set()
+    own = {k.lower() for k, _ in parse_qsl(a.query, keep_blank_values=True)}
+    kept = {k.lower() for k, _ in parse_qsl(b.query, keep_blank_values=True)}
+    return own - kept if kept <= own else set()
 
 
 def is_internal(url: str, site_host: str) -> bool:

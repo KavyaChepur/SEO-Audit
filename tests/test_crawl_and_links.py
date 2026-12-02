@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from conftest import BASE, FakeSite, html, metric, page
+from conftest import BASE, JSONLD, FakeSite, html, metric, page
 from seo_audit.crawler import SiteUnreachableError
 
 
@@ -108,10 +108,10 @@ def test_tracking_parameter_url_is_not_crawled_as_a_second_page(audit_site):
     # which was audited as a 2nd page, doubling the title issue and creating a "shared title".
     site = FakeSite({"/": page(html(body='<a href="/?utm_source=web&utm_medium=x">Get the app</a>'
                                          '<a href="/pricing?gclid=abc">Pricing</a>')),
-                     "/pricing?gclid=abc": page(html(title="Pricing plans for teams of every size"))})
+                     "/pricing": page(html(title="Pricing plans for teams of every size"))})
     audit = audit_site(site)
-    # The only URL for /pricing carries a tracking parameter, so it is still crawled (once).
-    assert sorted(audit["crawl"]["pages"]) == [f"{BASE}/", f"{BASE}/pricing?gclid=abc"]
+    # Tracking parameters are stripped before fetching: the clean /pricing is audited, once.
+    assert sorted(audit["crawl"]["pages"]) == [f"{BASE}/", f"{BASE}/pricing"]
     assert not metric(audit, "title_meta")["notes"]
 
 
@@ -128,3 +128,27 @@ def test_same_site_redirect_to_www_is_still_audited(audit_site):
     site = FakeSite({"/": {"status": 301, "body": "", "headers": {"location": "https://www.shop.example.com/home"}},
                      "/home": page(html())})
     assert audit_site(site)["site"] == "https://www.shop.example.com/home"
+
+
+def test_site_specific_parameters_are_learned_from_canonical_tags(audit_site):
+    # Real case (website.com): every internal link carries ?source=SC&country=IN and every
+    # such page declares the clean URL as canonical. Before the fix, only parameter copies
+    # were audited, indexability said "0 of 0 pages", and the LLM advised self-canonicals.
+    def variant_page(path, title):
+        return page(html(title=title, head_extra=JSONLD + f'<link rel="canonical" href="{BASE}{path}">',
+                         body='<a href="/a/?source=SC&country=IN">a</a> <a href="/b/?source=SC&country=IN">b</a>'
+                              ' <a href="/b/?ref=x&source=SC&country=IN">b again</a>'))
+    site = FakeSite({
+        "/": variant_page("/", "Home of the Acme website builder product"),
+        "/a/?source=SC&country=IN": variant_page("/a/", "Page A about building websites quickly"),
+        "/a/": variant_page("/a/", "Page A about building websites quickly"),
+        "/b/": variant_page("/b/", "Page B about domains and email addresses"),
+        "/b/?source=SC&country=IN": variant_page("/b/", "Page B about domains and email addresses"),
+        "/b/?ref=x&source=SC&country=IN": variant_page("/b/", "Page B about domains and email addresses"),
+    })
+    audit = audit_site(site)
+    assert audit["crawl"]["ignored_url_parameters"] == ["country", "source"]
+    assert len(audit["crawl"]["pages"]) == 3                       # home, a, b: each once
+    idx = metric(audit, "indexability")
+    assert idx["notes"] == [] and "3 of 3 pages indexable" in idx["summary"]
+    assert metric(audit, "title_meta")["notes"] == []               # no false "shared title"

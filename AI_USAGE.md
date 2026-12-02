@@ -45,6 +45,13 @@
    - **My own checks were wrong too.**
      - A 1–5 "priority" whitelist let "5 titles" through.
      - Banning "add" also rejected "Add a longer title" for a too-*short* title.
+     - On website.com, the number check rejected "aim for 30–60 characters" (the brief's own rule).
+       Retrieval also fetched JSON-LD guidance for a title problem, because URL words like "website"
+       steered the search.
+   - **Crawler, website.com:** every link carried `?source=SC&country=IN`, so only parameter copies were
+     audited ("0 of 0 pages indexable", "make canonicals self-referencing"). Fixed by learning which
+     parameters the site's canonicals ignore. This also revealed a real finding: each canonical URL
+     302-redirects back to a parameter URL.
      - Each was found on a live run and now has a regression test.
 
 **Still not caught:** wording that overstates scope (e.g. "all pages" when one is affected). The evidence

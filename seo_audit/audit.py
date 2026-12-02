@@ -49,6 +49,7 @@ def run_audit(url: str, max_pages: int = config.DEFAULT_MAX_PAGES, *, client=Non
             "skipped_by_robots": len(crawl_result.skipped_by_robots),
             "non_html_urls": len(crawl_result.non_html),
             "robots_txt": crawl_result.robots.status,
+            "ignored_url_parameters": sorted(crawl_result.ignored_params),
             "pages": [p.url for p in crawl_result.pages],
         },
         "overall": metrics.overall_score(metric_list),
@@ -59,6 +60,14 @@ def run_audit(url: str, max_pages: int = config.DEFAULT_MAX_PAGES, *, client=Non
             "AI crawler access is read from robots.txt only; CDN/firewall bot blocking is not detected.",
         ],
     }
+    if link_report.not_checked:
+        audit["limitations"].append(
+            f"Broken links: {link_report.not_checked} internal links were not checked (limit {config.MAX_LINK_CHECKS}); "
+            "the result covers the links that were checked.")
+    if crawl_result.ignored_params:
+        audit["limitations"].append(
+            "URL parameters ignored because the site's canonical tags say they do not change the page: "
+            + ", ".join(sorted(crawl_result.ignored_params)) + ".")
     if include_actions:
         if llm is _NO_LLM:
             llm = llm_from_env()
