@@ -108,7 +108,7 @@ def llm_from_env():
     provider = os.getenv("LLM_PROVIDER", "auto").strip().lower()
     groq_key, gemini_key = os.getenv("GROQ_API_KEY", "").strip(), os.getenv("GEMINI_API_KEY", "").strip()
     ollama_host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-    groq = lambda: GroqLLM(groq_key, os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"))
+    groq = lambda: GroqLLM(groq_key, os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"))
     gemini = lambda: GeminiLLM(gemini_key, os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
     ollama = lambda: OllamaLLM(ollama_host, os.getenv("OLLAMA_MODEL", "llama3.2"))
     if provider == "none":
@@ -137,7 +137,8 @@ def build_facts(audit: dict) -> dict:
         "pages_crawled": audit["crawl"]["pages_crawled"],
         "overall_score": audit["overall"]["score"],
         "metrics": [{"id": m["id"], "name": m["name"], "passed": m["passed"], "score": m["score"],
-                     "summary": m["summary"], "issues": m["issues"][:8]} for m in audit["metrics"]],
+                     "summary": m["summary"], "issues": m["issues"][:8], "notes": m.get("notes", [])[:5]}
+                    for m in audit["metrics"]],
     }
 
 
@@ -173,13 +174,19 @@ def _pick(value, allowed, default):
 
 
 def build_candidates(facts: dict) -> list:
-    """One candidate action per crawler issue; failed metrics first. Built by code, not the LLM."""
-    ordered = sorted(facts["metrics"], key=lambda m: m["passed"])          # stable: failed first
+    """One candidate action per crawler issue or note. Built by code, not the LLM.
+    Order: issues of failed metrics, then everything informational (issues of passing
+    metrics and all notes), which can only become 'Review' items."""
     candidates = []
-    for m in ordered:
+    for m in sorted(facts["metrics"], key=lambda m: m["passed"]):          # stable: failed first
         for issue in m["issues"]:
-            candidates.append({"id": f"A{len(candidates) + 1}", "metric": m["id"],
-                               "metric_failed": not m["passed"], "issue": issue})
+            candidates.append({"metric": m["id"], "metric_failed": not m["passed"], "issue": issue})
+    for m in facts["metrics"]:
+        for note in m.get("notes", []):
+            candidates.append({"metric": m["id"], "metric_failed": False, "issue": note})
+    candidates.sort(key=lambda c: not c["metric_failed"])
+    for i, c in enumerate(candidates, 1):
+        c["id"] = f"A{i}"
     return candidates
 
 
@@ -191,7 +198,8 @@ def _subject_problem(cand: dict):
         return None
     issue = cand["issue"].lower()
     subject = "meta description" if "meta description" in issue else "title"
-    return subject, ("longer than" in issue or "shorter than" in issue)
+    # Only a too-LONG element must not be "added"; "add words to a short title" is fine.
+    return subject, "longer than" in issue
 
 
 def validate_actions(raw: str, candidates: list, guidance_text: str):
@@ -230,9 +238,9 @@ def validate_actions(raw: str, candidates: list, guidance_text: str):
             continue
         subject = _subject_problem(cand)
         if subject:
-            word, is_length = subject
+            word, too_long = subject
             low = title.lower()
-            if word not in low or (is_length and low.split()[0] in ("add", "create", "write")):
+            if word not in low or (too_long and low.split()[0] in ("add", "create", "write")):
                 warnings.append(f"Dropped action '{title[:60]}': does not match the issue '{cand['issue'][:50]}'")
                 continue
         off_topic = _off_topic_words(cand["metric"], texts)
@@ -308,12 +316,12 @@ def rule_based_actions(facts: dict, skip_ids=frozenset()) -> list:
 def generate_actions(audit: dict, llm=None, kb: KnowledgeBase | None = None) -> dict:
     facts = build_facts(audit)
     kb = kb or KnowledgeBase.load()
-    failing = [m for m in facts["metrics"] if not m["passed"] or m["issues"]]
+    failing = [m for m in facts["metrics"] if not m["passed"] or m["issues"] or m.get("notes")]
     # Retrieve per metric (2 chunks each) so every problem gets its own guidance and the
     # guidance is labelled with the metric it belongs to.
     sections, used = [], []
     for m in failing:
-        for c in kb.retrieve(m["name"] + " " + " ".join(m["issues"]), k=2):
+        for c in kb.retrieve(m["name"] + " " + " ".join(m["issues"] + m.get("notes", [])), k=2):
             sections.append(f"### For metric '{m['id']}': {c.title}\n{c.text}")
             if c.title not in used:
                 used.append(c.title)

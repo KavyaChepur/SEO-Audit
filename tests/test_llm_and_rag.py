@@ -147,3 +147,23 @@ def test_dropped_llm_action_is_replaced_so_no_failure_is_hidden(audit_site):
     actions = audit_site(site, llm=FakeLLM(reply))["actions"]
     assert [(a["source"], a["fixes_issue"][:20]) for a in actions["items"]] == [
         ("llm", "1 page(s) have no me"), ("rule_based", "1 title(s) longer th")]
+
+
+def test_informational_notes_become_review_items_never_fix(audit_site):
+    # Real case: "titles shared by several pages" sat in a FAILING metric and came out as "Fix:".
+    site = FakeSite({"/": page(html(title="Short", body='<a href="/a">a</a>')),
+                     "/a": page(html(title="Short"))})
+    audit = audit_site(site)
+    tm = next(m for m in audit["metrics"] if m["id"] == "title_meta")
+    assert tm["issues"] == [tm["issues"][0]] and "shorter than" in tm["issues"][0]
+    assert "shared by several pages" in tm["notes"][0]
+    titles = [a["title"] for a in audit["actions"]["items"]]
+    assert titles[0].startswith("Fix: 2 title(s) shorter than")
+    assert titles[1].startswith("Review: 1 title(s) are shared")
+
+
+def test_adding_words_to_a_too_short_title_is_accepted():
+    # Real Groq output for notebook.google.com (15-char title), wrongly dropped by the first version of the check.
+    c = build_candidates(facts_with(("title_meta", False, ["1 title(s) shorter than 30 chars: https://x.com/ (15 chars)"])))
+    actions, warnings, _ = validate_actions(json.dumps({"actions": [{"id": "A1", "title": "Add longer title tag to homepage"}]}), c, "")
+    assert [a["title"] for a in actions] == ["Add longer title tag to homepage"] and not warnings
