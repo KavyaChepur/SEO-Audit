@@ -25,6 +25,8 @@ Write a prioritised action list the marketer can act on THIS WEEK.
 Rules:
 - Use only the FACTS. Never invent numbers, URLs, scores or metrics.
 - At most 5 actions, most impactful first. Only for metrics whose "passed" is false or that list issues.
+- Each action fixes the issues of ONE metric; its "metric" field is that metric's id. Use the guidance written
+  for that metric only; do not add advice about other metrics (e.g. no noindex advice in a title action).
 - Each action: concrete, names the affected page(s) from FACTS when available, says who owns it.
 - Respond with JSON only, in this exact shape:
 {"actions": [{"priority": 1, "metric": "<metric id from FACTS>", "title": "<imperative, max 12 words>",
@@ -141,6 +143,24 @@ def _numbers(text: str) -> set:
     return set(_NUMBER.findall(text))
 
 
+# Words that identify a metric's topic. An action that uses another metric's words
+# (and not its own) mixes advice, a failure seen with small local models.
+TOPIC_WORDS = {
+    "title_meta": ("meta description", "title tag"),
+    "broken_links": ("broken link", "404"),
+    "indexability": ("noindex", "canonical"),
+    "ai_crawler_access": ("gptbot", "perplexitybot", "oai-searchbot", "ai crawler", "ai search crawler"),
+    "structured_data": ("json-ld", "schema.org", "structured data"),
+}
+
+
+def _off_topic_words(metric: str, text: str) -> list:
+    text = text.lower()
+    own = TOPIC_WORDS.get(metric, ())
+    return [w for mid, words in TOPIC_WORDS.items() if mid != metric
+            for w in words if w in text and w not in own]
+
+
 def validate_actions(raw: str, facts: dict, guidance_text: str):
     """Parse and check LLM output. Returns (actions, warnings)."""
     warnings = []
@@ -172,12 +192,16 @@ def validate_actions(raw: str, facts: dict, guidance_text: str):
         if invented:
             warnings.append(f"Dropped action '{title[:60]}': numbers {invented} are not in the crawler data")
             continue
+        off_topic = _off_topic_words(metric, texts)
+        if off_topic:
+            warnings.append(f"Dropped action '{title[:60]}': tagged {metric} but talks about {off_topic}")
+            continue
         actions.append({
             "metric": metric, "title": title,
             "why": str(item.get("why", "")).strip(), "how": str(item.get("how", "")).strip(),
             "owner": str(item.get("owner", "")).strip() or "marketing",
             "effort": str(item.get("effort", "")).strip() or "medium",
-            "_priority": item.get("priority", 99),
+            "_priority": item.get("priority", 99), "source": "llm",
         })
     actions.sort(key=lambda a: a["_priority"] if isinstance(a["_priority"], int) else 99)
     actions = actions[:MAX_ACTIONS]
@@ -218,7 +242,7 @@ def rule_based_actions(facts: dict) -> list:
         if m["issues"]:
             how += " Found: " + m["issues"][0]
         actions.append({"priority": len(actions) + 1, "metric": mid, "title": title, "why": why,
-                        "how": how, "owner": owner, "effort": effort})
+                        "how": how, "owner": owner, "effort": effort, "source": "rule_based"})
     return actions[:MAX_ACTIONS]
 
 
@@ -226,10 +250,16 @@ def generate_actions(audit: dict, llm=None, kb: KnowledgeBase | None = None) -> 
     facts = build_facts(audit)
     kb = kb or KnowledgeBase.load()
     failing = [m for m in facts["metrics"] if not m["passed"] or m["issues"]]
-    query = " ".join(m["name"] + " " + " ".join(m["issues"]) for m in failing) or "prioritising SEO work"
-    chunks = kb.retrieve(query, k=4)
-    guidance = "\n\n".join(f"### {c.title}\n{c.text}" for c in chunks)
-    result = {"source": "rule_based", "grounded_on": [c.title for c in chunks], "warnings": [], "items": []}
+    # Retrieve per metric (2 chunks each) so every problem gets its own guidance and the
+    # guidance is labelled with the metric it belongs to.
+    sections, used = [], []
+    for m in failing:
+        for c in kb.retrieve(m["name"] + " " + " ".join(m["issues"]), k=2):
+            sections.append(f"### For metric '{m['id']}': {c.title}\n{c.text}")
+            if c.title not in used:
+                used.append(c.title)
+    guidance = "\n\n".join(sections)
+    result = {"source": "rule_based", "grounded_on": used, "warnings": [], "items": []}
 
     if not failing:
         result["items"] = []
@@ -242,7 +272,14 @@ def generate_actions(audit: dict, llm=None, kb: KnowledgeBase | None = None) -> 
             items, warnings = validate_actions(raw, facts, guidance)
             result["warnings"].extend(warnings)
             if items:
-                result.update(source=f"llm ({llm.name})", items=items)
+                # Every failing metric gets an action: top up with rule-based ones the LLM missed.
+                covered = {a["metric"] for a in items}
+                extra = [a for a in rule_based_actions(facts)
+                         if a["metric"] not in covered and not next(m for m in facts["metrics"] if m["id"] == a["metric"])["passed"]]
+                items = (items + extra)[:MAX_ACTIONS]
+                for i, a in enumerate(items, 1):
+                    a["priority"] = i
+                result.update(source=f"llm ({llm.name})" + (" + rule_based" if extra else ""), items=items)
                 return result
             result["warnings"].append("LLM returned no usable actions; using rule-based list")
         except Exception as exc:  # network, quota, malformed response: never fail the audit

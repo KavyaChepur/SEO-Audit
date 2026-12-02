@@ -69,3 +69,19 @@ def test_retrieval_finds_relevant_guidance():
     # Query shaped the way generate_actions builds it: metric name + issue strings.
     top = kb.retrieve("AI search crawler access robots.txt blocks PerplexityBot (blocked; Perplexity answers)", k=1)
     assert top[0].title == "Allowing AI search crawlers"
+
+
+def test_action_mixing_another_metrics_advice_is_dropped():
+    # Real failure seen with llama3.2 on plausible.io: a title action that told the
+    # marketer to remove noindex tags, and an 'indexability' action about JSON-LD.
+    facts = {"site": "https://x.com/", "pages_crawled": 3, "overall_score": 41, "metrics": [
+        {"id": "title_meta", "name": "Title", "passed": False, "score": 50, "summary": "", "issues": ["x"]},
+        {"id": "indexability", "name": "Indexability", "passed": False, "score": 50, "summary": "", "issues": ["y"]}]}
+    raw = json.dumps({"actions": [
+        {"metric": "title_meta", "title": "Shorten titles", "how": "Also remove noindex tags from blog pages."},
+        {"metric": "indexability", "title": "Add JSON-LD structured data to all pages"},
+        {"metric": "indexability", "title": "Remove the noindex tag from the pricing page"},
+    ]})
+    actions, warnings = validate_actions(raw, facts, "")
+    assert [a["title"] for a in actions] == ["Remove the noindex tag from the pricing page"]
+    assert len(warnings) == 2
