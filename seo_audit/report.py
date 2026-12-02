@@ -31,7 +31,8 @@ def to_markdown(audit: dict) -> str:
         out += ["", f"## Action list for this week (source: {actions['source']})", ""]
         for a in actions["items"]:
             out.append(f"{a['priority']}. **{a['title']}** [{a['metric']}, owner: {a['owner']}, effort: {a['effort']}]  ")
-            out.append(f"   {a['why']} {a['how']}")
+            out.append(f"   {a['why']} {a['how']}  ")
+            out.append(f"   *Crawler evidence:* {_cell(a.get('fixes_issue'))} *(written by: {a.get('source', '?')})*")
         if actions["grounded_on"]:
             out += ["", f"Guidance retrieved for the LLM: {', '.join(actions['grounded_on'])}."]
         for w in actions["warnings"]:

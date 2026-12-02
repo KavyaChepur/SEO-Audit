@@ -72,6 +72,7 @@ function render(a, out) {
     a.actions.items.forEach(x => {
       const li = el('li'); li.appendChild(el('strong', x.title));
       li.appendChild(el('span', ` [${x.metric} · ${x.owner} · ${x.effort} effort] ${x.why} ${x.how}`));
+      li.appendChild(el('div', `Crawler evidence: ${x.fixes_issue} (written by ${x.source})`, 'muted'));
       ol.appendChild(li);
     });
     box.appendChild(ol);

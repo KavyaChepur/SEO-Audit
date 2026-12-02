@@ -184,7 +184,8 @@ def indexability(crawl: CrawlResult) -> dict:
     indexable = sum(1 for r in considered if r["indexable"])
     home_row = next((r for r in rows if r["url"] == crawl.start_url), None)
     home_ok = bool(home_row and home_row["indexable"])
-    pct = _pct(indexable, len(considered))
+    # Nothing left to count (every page canonicalised/intentional) means nothing is wrongly hidden.
+    pct = _pct(indexable, len(considered)) if considered else 100
     issues = []
     if not home_ok:
         issues.append(f"The home page {crawl.start_url} cannot be indexed")

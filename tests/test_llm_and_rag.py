@@ -26,9 +26,11 @@ def test_llm_actions_are_used_but_metric_values_come_from_crawler(audit_site):
     reply = json.dumps({
         "overall_score": 99,   # the LLM trying to "help" with the score must be ignored
         "actions": [
-            {"priority": 2, "metric": "title_meta", "title": "Add a meta description to the home page",
+            {"priority": 2, "metric": "title_meta", "fixes_issue": "1 page(s) have no meta description",
+             "title": "Add a meta description to the home page",
              "why": "Better snippets.", "how": "Write one.", "owner": "content", "effort": "low"},
-            {"priority": 1, "metric": "broken_links", "title": "Fix the /gone link",
+            {"priority": 1, "metric": "broken_links", "fixes_issue": "https://shop.example.com/gone returns HTTP 404",
+             "title": "Fix the /gone link",
              "why": "Dead end.", "how": "Redirect it.", "owner": "engineering", "effort": "low"},
         ]})
     llm = FakeLLM(reply)
@@ -46,13 +48,19 @@ def test_action_with_invented_number_is_dropped():
              "metrics": [{"id": "title_meta", "name": "Title", "passed": False, "score": 50,
                           "summary": "1 of 3 pages pass", "issues": ["2 page(s) have no title"]}]}
     raw = json.dumps({"actions": [
-        {"metric": "title_meta", "title": "Fix titles to gain 35% more traffic", "why": "", "how": ""},
-        {"metric": "title_meta", "title": "Add titles to the 2 untitled pages", "why": "", "how": ""},
+        {"metric": "title_meta", "fixes_issue": "2 page(s) have no title",
+         "title": "Fix titles to gain 35% more traffic", "why": "", "how": ""},
+        {"metric": "title_meta", "fixes_issue": "2 page(s) have no title",
+         "title": "Add titles to the 2 untitled pages", "why": "", "how": "", "owner": "marketing|content"},
+        {"metric": "title_meta", "fixes_issue": "titles are too creative",          # not a crawler issue
+         "title": "Rewrite titles", "why": "", "how": ""},
         {"metric": "structured_data", "title": "Add schema", "why": "", "how": ""},  # not in facts
     ]})
     actions, warnings = validate_actions(raw, facts, guidance_text="")
     assert [a["title"] for a in actions] == ["Add titles to the 2 untitled pages"]
+    assert actions[0]["owner"] == "marketing" and actions[0]["fixes_issue"] == "2 page(s) have no title"
     assert any("35" in w for w in warnings)
+    assert any("does not quote" in w for w in warnings)
 
 
 def test_llm_failure_or_garbage_falls_back_to_rule_based(audit_site):
@@ -78,10 +86,25 @@ def test_action_mixing_another_metrics_advice_is_dropped():
         {"id": "title_meta", "name": "Title", "passed": False, "score": 50, "summary": "", "issues": ["x"]},
         {"id": "indexability", "name": "Indexability", "passed": False, "score": 50, "summary": "", "issues": ["y"]}]}
     raw = json.dumps({"actions": [
-        {"metric": "title_meta", "title": "Shorten titles", "how": "Also remove noindex tags from blog pages."},
-        {"metric": "indexability", "title": "Add JSON-LD structured data to all pages"},
-        {"metric": "indexability", "title": "Remove the noindex tag from the pricing page"},
+        {"metric": "title_meta", "fixes_issue": "x", "title": "Shorten titles",
+         "how": "Also remove noindex tags from blog pages."},
+        {"metric": "indexability", "fixes_issue": "y", "title": "Add JSON-LD structured data to all pages"},
+        {"metric": "indexability", "fixes_issue": "y", "title": "Remove the noindex tag from the pricing page"},
     ]})
     actions, warnings = validate_actions(raw, facts, "")
     assert [a["title"] for a in actions] == ["Remove the noindex tag from the pricing page"]
     assert len(warnings) == 2
+
+
+def test_failing_metric_actions_outrank_informational_ones(audit_site):
+    # LLM only addresses an informational canonical note; the failing title metric must
+    # still get an action (rule-based top-up), ranked first.
+    site = FakeSite({"/": page(html(title="Short", head_extra=
+                                    '<link rel="canonical" href="https://shop.example.com/home">'
+                                    '<script type="application/ld+json">{"@type":"Organization"}</script>'))})
+    reply = json.dumps({"actions": [{"priority": 1, "metric": "indexability", "title": "Check the canonical tag",
+                                     "fixes_issue": "1 page(s) declare a canonical URL other than themselves"}]})
+    actions = audit_site(site, llm=FakeLLM(reply))["actions"]
+    assert [(a["metric"], a["source"]) for a in actions["items"]] == [
+        ("title_meta", "rule_based"), ("indexability", "llm")]
+    assert actions["source"] == "llm (fake) + rule_based"
