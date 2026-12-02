@@ -29,7 +29,8 @@
 - **JSON-LD only.** Microdata/RDFa are not counted; JSON-LD is the format Google recommends.
 - **No `llms.txt` metric.** No major AI engine has confirmed using it, so scoring it would reward guesswork.
 - **Safety: no private networks.** The server refuses URLs that resolve to localhost or private IPs, so
-  it cannot be used to probe the network it runs on.
+  it cannot be used to probe the network it runs on. Every connection is checked, not just the first,
+  so redirects and `www.` hosts are covered. Each page download is capped at 20 s and 3 MB.
 - **No database.** Each audit is returned as JSON and the CLI saves it to a file; history was not asked for.
 
 ## Three choices I would most want to revisit

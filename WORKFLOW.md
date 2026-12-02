@@ -94,7 +94,9 @@ sequenceDiagram
    - no default port;
    - path at least `/`.
 4. `assert_public_host()` resolves DNS and refuses localhost and private, link-local or reserved IPs.
-   This stops the server being used to probe its own network (SSRF).
+   This stops the server being used to probe its own network (SSRF). The same check runs again on
+   every connection the crawler and link checker open (`PublicOnlyBackend` in
+   [crawler.py](seo_audit/crawler.py)), so redirects and `www.` hosts cannot reach a private address either.
 
 ### Step 2: Crawl ([crawler.py](seo_audit/crawler.py) `crawl()`)
 1. **Start page:** `fetch()` follows up to 5 redirects. The crawl stops with an error if the start page:
@@ -242,6 +244,7 @@ All tests run offline: [conftest.py](tests/conftest.py) serves a fake website th
 | Parsing and the five metrics | [test_parser_and_metrics.py](tests/test_parser_and_metrics.py) |
 | Candidates, validator, fallback, retrieval | [test_llm_and_rag.py](tests/test_llm_and_rag.py) |
 | HTTP API and error envelope | [test_api.py](tests/test_api.py) |
+| SSRF on every connection, download size and time limits | [test_network_safety.py](tests/test_network_safety.py) |
 
 ## 6. Common changes and where to make them
 
