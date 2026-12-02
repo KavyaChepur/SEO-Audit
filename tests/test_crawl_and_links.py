@@ -84,6 +84,9 @@ def test_max_pages_limit_and_robots_disallow(audit_site):
     ({"/": page("gone", status=404)}, "start_page_error"),
     ({"/": {"status": 200, "body": "{}", "headers": {"content-type": "application/json"}}}, "not_html"),
     ({"/": {"status": 302, "body": "", "headers": {"location": f"{BASE}/"}}}, "site_unreachable"),  # redirect loop
+    # Real case: mail.google.com redirects to the accounts.google.com sign-in page.
+    ({"/": {"status": 302, "body": "", "headers": {"location": "https://accounts.other.org/signin"}}},
+     "redirected_off_site"),
 ])
 def test_unusable_start_page_raises(audit_site, routes, code):
     with pytest.raises(SiteUnreachableError) as err:
@@ -119,3 +122,9 @@ def test_redirect_to_tracking_url_of_home_page_is_not_a_second_page(audit_site):
                      "/?utm_source=nlm_web": page(html())})
     audit = audit_site(site)
     assert audit["crawl"]["pages"] == [f"{BASE}/"]
+
+
+def test_same_site_redirect_to_www_is_still_audited(audit_site):
+    site = FakeSite({"/": {"status": 301, "body": "", "headers": {"location": "https://www.shop.example.com/home"}},
+                     "/home": page(html())})
+    assert audit_site(site)["site"] == "https://www.shop.example.com/home"

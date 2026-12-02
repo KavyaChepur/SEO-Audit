@@ -18,7 +18,7 @@ import httpx
 from . import config
 from .page_parser import PageData, parse_page
 from .robots import RobotsTxt
-from .url_utils import dedup_key, is_internal, normalize_url
+from .url_utils import dedup_key, is_internal, normalize_url, site_key
 
 
 class SiteUnreachableError(Exception):
@@ -116,6 +116,13 @@ def crawl(start_url: str, client: httpx.Client, max_pages: int = config.DEFAULT_
 
     home = first.final_url                         # e.g. http://x.com -> https://www.x.com/
     site_host = urlsplit(home).hostname or ""
+    if site_key(site_host) != site_key(urlsplit(start_url).hostname or ""):
+        # mail.google.com -> accounts.google.com sign-in: auditing that page would report on
+        # the wrong site. Same-site redirects (http->https, apex->www) are fine.
+        raise SiteUnreachableError(
+            "redirected_off_site",
+            f"{start_url} redirects to another site ({site_host}), often a login page. "
+            "Enter the product's public website URL instead.")
     robots = load_robots(client, home)
     if not robots.can_fetch(config.BOT_TOKEN, home):
         raise SiteUnreachableError("blocked_by_robots", "The site's robots.txt does not allow crawling its home page.")

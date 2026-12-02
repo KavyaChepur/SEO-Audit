@@ -23,6 +23,9 @@
    - The first indexability metric failed plausible.io for noindexing `/login`, which is correct.
      **Caught by** reading the first live report.
    - A 0-of-0 denominator scored 0%. **Caught by** a test.
+   - The crawler followed `mail.google.com` to the `accounts.google.com` sign-in page and audited *that*
+     (72/100, "add JSON-LD to the sign-in page"). **Caught by** noticing the audited URL was not the one
+     entered. It now stops with `redirected_off_site`.
 3. **The in-app LLM wrote wrong actions.** All examples are from real runs.
    - **llama3.2:**
      - "remove noindex tags" inside a *title* action;

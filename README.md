@@ -56,7 +56,7 @@ python -m seo_audit.cli --actions-from reports/plausible.json
 |---|---|---|
 | 422 | `invalid_request`, `empty_url`, `unsupported_scheme`, `credentials_in_url`, `invalid_host`, `host_not_found` | The request body or URL is unusable |
 | 400 | `blocked_host` | The URL is localhost or a private network address (SSRF protection) |
-| 502 | `site_unreachable`, `start_page_error`, `not_html`, `blocked_by_robots` | The site could not be audited |
+| 502 | `site_unreachable`, `start_page_error`, `not_html`, `blocked_by_robots`, `redirected_off_site` | The site could not be audited |
 
 ## Tests
 

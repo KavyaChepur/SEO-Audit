@@ -4,7 +4,8 @@ POST /api/audit  {"url": "...", "max_pages": 25, "include_actions": true}  -> au
 Every error uses one envelope: {"error": {"code": "...", "message": "..."}}
   422  bad request body or unusable URL (empty, ftp://, credentials, unknown host)
   400  URL points at a private / local network (blocked for safety)
-  502  the site could not be audited (unreachable, start page 4xx/5xx, not HTML, robots.txt forbids)
+  502  the site could not be audited (unreachable, start page 4xx/5xx, not HTML, robots.txt forbids,
+       start page redirects to another site such as a login page)
 """
 from pathlib import Path
 
