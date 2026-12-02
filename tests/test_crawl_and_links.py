@@ -1,0 +1,100 @@
+import httpx
+import pytest
+
+from conftest import BASE, FakeSite, html, metric, page
+from seo_audit.crawler import SiteUnreachableError
+
+
+def small_site():
+    home_links = """
+      <a href="/about">About</a> <a href="/about#team">Team</a>
+      <a href="/pricing">Pricing</a> <a href="/missing">Old link</a>
+      <a href="/old-features">Features</a> <a href="/brochure.pdf">PDF</a>
+      <a href="https://other.example.org/x">External</a> <a href="mailto:hi@shop.example.com">Mail</a>
+      <a href="https://www.shop.example.com/pricing">www variant</a>
+    """
+    return FakeSite({
+        "/": page(html(body=home_links)),
+        "/about": page(html(body='<a href="/">Home</a> <a href="/broken-server">Status</a>')),
+        "/pricing": page(html()),
+        "/old-features": {"status": 301, "body": "", "headers": {"location": f"{BASE}/about"}},
+        "/brochure.pdf": {"status": 200, "body": "%PDF", "headers": {"content-type": "application/pdf"}},
+        "/broken-server": page("<h1>error</h1>", status=500),
+    })
+
+
+def test_full_audit_of_valid_site(audit_site):
+    site = small_site()
+    audit = audit_site(site)
+
+    # Structure of the response
+    assert {"overall", "metrics", "crawl", "actions"} <= audit.keys()
+    assert [m["id"] for m in audit["metrics"]] == [
+        "title_meta", "broken_links", "indexability", "ai_crawler_access", "structured_data"]
+    assert 0 <= audit["overall"]["score"] <= 100
+
+    # Crawl: fragments deduplicated, redirect not double-counted, PDF not parsed, external never fetched
+    crawled = audit["crawl"]["pages"]
+    assert sorted(crawled) == [f"{BASE}/", f"{BASE}/about", f"{BASE}/pricing"]
+    assert not any("other.example.org" in url for _, url in site.requests)
+
+    # Broken links: 404 and 500 found, each with the page it was found on; 301->200 and the PDF are fine
+    broken = {b["url"]: b for b in metric(audit, "broken_links")["details"]["broken"]}
+    assert broken[f"{BASE}/missing"]["status"] == 404
+    assert broken[f"{BASE}/missing"]["found_on"] == [f"{BASE}/"]
+    assert broken[f"{BASE}/broken-server"]["status"] == 500
+    assert broken[f"{BASE}/broken-server"]["found_on"] == [f"{BASE}/about"]
+    assert len(broken) == 2
+    assert metric(audit, "broken_links")["score"] == 80
+
+    # Score really is the weighted average of the metric scores
+    o = audit["overall"]
+    expected = round(sum(b["score"] * b["weight"] for b in o["breakdown"]) / sum(b["weight"] for b in o["breakdown"]))
+    assert o["score"] == expected
+
+
+def test_rate_limited_link_is_unverified_not_broken(audit_site):
+    site = FakeSite({
+        "/": page(html(body='<a href="/busy">x</a> <a href="/head-not-allowed">y</a>')),
+        "/busy": {"status": 429, "body": "", "headers": {"content-type": "text/html"}},
+        # Server refuses HEAD with 405 but serves GET: must not be reported broken.
+        "/head-not-allowed": lambda req: httpx.Response(405 if req.method == "HEAD" else 200,
+                                                        text="ok", headers={"content-type": "text/html"}),
+    })
+    m = metric(audit_site(site, max_pages=1), "broken_links")
+    assert m["details"]["broken"] == []
+    assert [u["url"] for u in m["details"]["unverified"]] == [f"{BASE}/busy"]
+    assert m["passed"]
+
+
+def test_max_pages_limit_and_robots_disallow(audit_site):
+    links = " ".join(f'<a href="/p{i}">p{i}</a>' for i in range(10)) + ' <a href="/private/x">secret</a>'
+    routes = {"/": page(html(body=links)), "/private/x": page(html())}
+    routes.update({f"/p{i}": page(html()) for i in range(10)})
+    site = FakeSite(routes, robots="User-agent: *\nDisallow: /private\n")
+    audit = audit_site(site, max_pages=4)
+    assert audit["crawl"]["pages_crawled"] == 4
+    assert audit["crawl"]["truncated"] is True
+    assert audit["crawl"]["skipped_by_robots"] == 1
+    assert ("GET", f"{BASE}/private/x") not in site.requests
+    assert ("HEAD", f"{BASE}/private/x") not in site.requests
+
+
+@pytest.mark.parametrize("routes, code", [
+    ({"/": page("gone", status=404)}, "start_page_error"),
+    ({"/": {"status": 200, "body": "{}", "headers": {"content-type": "application/json"}}}, "not_html"),
+    ({"/": {"status": 302, "body": "", "headers": {"location": f"{BASE}/"}}}, "site_unreachable"),  # redirect loop
+])
+def test_unusable_start_page_raises(audit_site, routes, code):
+    with pytest.raises(SiteUnreachableError) as err:
+        audit_site(FakeSite(routes))
+    assert err.value.code == code
+
+
+def test_network_failure_raises_site_unreachable(audit_site):
+    class Down(FakeSite):
+        def handler(self, request):
+            raise httpx.ConnectError("connection refused", request=request)
+    with pytest.raises(SiteUnreachableError) as err:
+        audit_site(Down({}))
+    assert err.value.code == "site_unreachable"
