@@ -6,3 +6,7 @@ __pycache__/
 reports/
 # Not part of the submission: contains other people's personal data.
 *.xlsx
+
+# Personal study notes, not part of the submission.
+WORKFLOW.md
+WORKFLOW.pdf
