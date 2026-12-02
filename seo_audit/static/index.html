@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEO audit — AI Marketing Intelligence Assistant</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  form { display: flex; gap: .5rem; flex-wrap: wrap; }
+  input[type=text] { flex: 1; min-width: 260px; padding: .5rem; font-size: 1rem; }
+  input[type=number] { width: 5rem; padding: .5rem; }
+  button { padding: .5rem 1rem; font-size: 1rem; cursor: pointer; }
+  .score { font-size: 2.5rem; font-weight: 700; }
+  .card { border: 1px solid #ddd; border-radius: 6px; padding: .75rem 1rem; margin: .75rem 0; }
+  .pass { color: #0a7a2f; font-weight: 600; } .fail { color: #b42318; font-weight: 600; }
+  .error { background: #fdecea; border: 1px solid #f5c2c0; padding: .75rem; border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: .85rem; margin-top: .5rem; }
+  td, th { border: 1px solid #e5e5e5; padding: .3rem .4rem; text-align: left; vertical-align: top; word-break: break-word; }
+  .muted { color: #666; font-size: .9rem; }
+  details summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>SEO audit</h1>
+<p class="muted">Enter a product website. The crawler measures five SEO metrics and a score; an LLM only words the action list.</p>
+<form id="f">
+  <input type="text" id="url" placeholder="https://example.com" required>
+  <label class="muted">max pages <input type="number" id="max" value="25" min="1" max="100"></label>
+  <button id="go">Audit</button>
+</form>
+<div id="status" class="muted"></div>
+<div id="out"></div>
+
+<script>
+// All site-derived text is inserted with textContent: crawled titles are untrusted HTML.
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const table = (headers, rows) => {
+  const t = el('table'), h = t.insertRow();
+  headers.forEach(x => h.appendChild(el('th', x)));
+  rows.forEach(r => { const tr = t.insertRow(); r.forEach(c => tr.insertCell().textContent = c ?? '—'); });
+  return t;
+};
+
+document.getElementById('f').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const out = document.getElementById('out'), status = document.getElementById('status');
+  out.replaceChildren(); document.getElementById('go').disabled = true;
+  status.textContent = 'Crawling… this can take a minute.';
+  try {
+    const res = await fetch('/api/audit', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: document.getElementById('url').value, max_pages: Number(document.getElementById('max').value) }) });
+    const data = await res.json();
+    status.textContent = '';
+    if (!res.ok) { out.appendChild(el('div', `Error (${res.status}) ${data.error.code}: ${data.error.message}`, 'error')); return; }
+    render(data, out);
+  } catch (e) {
+    status.textContent = ''; out.appendChild(el('div', 'Request failed: ' + e, 'error'));
+  } finally { document.getElementById('go').disabled = false; }
+});
+
+function render(a, out) {
+  out.appendChild(el('h2', a.site));
+  out.appendChild(el('div', `${a.overall.score}/100 · grade ${a.overall.grade}`, 'score'));
+  out.appendChild(el('p', `${a.overall.metrics_passed} of ${a.metrics.length} metrics pass · ${a.crawl.pages_crawled} pages crawled` +
+    (a.crawl.truncated ? ' (page limit reached)' : '') + ` · ${a.duration_seconds}s`, 'muted'));
+
+  if (a.actions) {
+    const box = el('div', undefined, 'card');
+    box.appendChild(el('h3', 'Action list for this week'));
+    box.appendChild(el('p', `Written by: ${a.actions.source}. Grounded on: ${a.actions.grounded_on.join('; ') || '—'}`, 'muted'));
+    const ol = el('ol');
+    a.actions.items.forEach(x => {
+      const li = el('li'); li.appendChild(el('strong', x.title));
+      li.appendChild(el('span', ` [${x.metric} · ${x.owner} · ${x.effort} effort] ${x.why} ${x.how}`));
+      ol.appendChild(li);
+    });
+    box.appendChild(ol);
+    a.actions.warnings.forEach(w => box.appendChild(el('div', 'note: ' + w, 'muted')));
+    out.appendChild(box);
+  }
+
+  a.metrics.forEach(m => {
+    const c = el('div', undefined, 'card');
+    const h = el('h3', `${m.name}${m.mandatory ? ' (mandatory)' : ''} — `);
+    h.appendChild(el('span', m.passed ? 'PASS' : 'FAIL', m.passed ? 'pass' : 'fail'));
+    h.appendChild(el('span', ` · ${m.score}/100`));
+    c.appendChild(h);
+    c.appendChild(el('p', m.summary));
+    if (m.issues.length) { const ul = el('ul'); m.issues.forEach(i => ul.appendChild(el('li', i))); c.appendChild(ul); }
+    const d = el('details'); d.appendChild(el('summary', 'How this is measured and details'));
+    d.appendChild(el('p', 'Why: ' + m.why_it_matters)); d.appendChild(el('p', 'How: ' + m.how_measured));
+    d.appendChild(el('p', 'Pass rule: ' + m.pass_rule));
+    const det = m.details;
+    if (m.id === 'title_meta') d.appendChild(table(['Page', 'Title', 'len', 'Meta description', 'len'],
+      det.pages.map(r => [r.url, r.title, (r.title_pass ? '✅ ' : '❌ ') + r.title_length, r.meta_description, (r.meta_pass ? '✅ ' : '❌ ') + r.meta_length])));
+    if (m.id === 'broken_links' && det.broken.length) d.appendChild(table(['Broken link', 'Status', 'Found on'],
+      det.broken.map(b => [b.url, b.status, b.found_on.join(', ')])));
+    if (m.id === 'indexability') d.appendChild(table(['Page', 'Indexable', 'Reasons', 'Canonical'],
+      det.pages.map(r => [r.url, r.indexable ? '✅' : '❌', r.reasons.join(', '), r.canonical])));
+    if (m.id === 'ai_crawler_access') d.appendChild(table(['Crawler', 'Used by', 'Access'],
+      det.search_bots.map(b => [b.bot, b.used_by, `${b.state} (${b.pages_allowed}/${b.pages_checked})`])));
+    if (m.id === 'structured_data') d.appendChild(table(['Page', 'Valid', 'Types'],
+      det.pages.map(r => [r.url, r.pass ? '✅' : '❌', r.types.join(', ')])));
+    c.appendChild(d); out.appendChild(c);
+  });
+
+  const raw = el('details'); raw.appendChild(el('summary', 'Raw JSON'));
+  raw.appendChild(el('pre', JSON.stringify(a, null, 2))); out.appendChild(raw);
+}
+</script>
+</body>
+</html>
