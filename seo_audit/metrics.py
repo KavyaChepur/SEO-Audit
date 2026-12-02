@@ -5,6 +5,8 @@ Each metric returns the same shape:
   passed (bool), score (0-100), summary (one line), issues (short strings
   for the action list), details (raw per-page / per-link data).
 """
+from urllib.parse import urlsplit
+
 from . import config
 from .crawler import CrawlResult
 from .link_checker import LinkReport
@@ -24,12 +26,27 @@ AI_SEARCH_BOTS = {
 # hide the site from AI search, so they are reported for information only.
 AI_TRAINING_BOTS = ["GPTBot", "ClaudeBot", "Google-Extended", "CCBot", "Applebot-Extended"]
 
+# Account-flow pages are noindexed on purpose by most product sites.
+ACCOUNT_PATH_WORDS = ("login", "log-in", "signin", "sign-in", "logout", "register", "signup", "sign-up",
+                      "password", "account", "cart", "checkout")
+
 HOMEPAGE_TYPES = {"Organization", "Corporation", "WebSite", "Product", "SoftwareApplication",
                   "WebApplication", "Brand", "LocalBusiness"}
 
 
 def _pct(part: int, whole: int) -> int:
     return round(100 * part / whole) if whole else 0
+
+
+def _search_pages(crawl: CrawlResult) -> list:
+    """Pages that can appear in search. Title/meta and structured data only matter there,
+    so noindex pages (login, signup...) are not audited for them."""
+    return [p for p in crawl.pages if not is_noindex(p)]
+
+
+def _is_account_page(url: str) -> bool:
+    segments = urlsplit(url).path.lower().strip("/").split("/")
+    return any(seg in ACCOUNT_PATH_WORDS for seg in segments)
 
 
 def _examples(urls, limit=5) -> str:
@@ -44,7 +61,8 @@ def title_meta(crawl: CrawlResult) -> dict:
     rows, title_ok_count, meta_ok_count = [], 0, 0
     missing_title, missing_meta, bad_title_len, bad_meta_len = [], [], [], []
     titles_seen: dict = {}
-    for p in crawl.pages:
+    pages = _search_pages(crawl)
+    for p in pages:
         t_len = len(p.title) if p.title else 0
         m_len = len(p.meta_description) if p.meta_description else 0
         t_ok = p.title is not None and config.TITLE_MIN <= t_len <= config.TITLE_MAX
@@ -69,7 +87,8 @@ def title_meta(crawl: CrawlResult) -> dict:
             "multiple_titles": p.title_count > 1, "multiple_meta_descriptions": p.meta_description_count > 1,
         })
 
-    n = len(crawl.pages)
+    n = len(pages)
+    excluded = len(crawl.pages) - n
     duplicates = {t: u for t, u in titles_seen.items() if len(u) > 1}
     issues = []
     if missing_title:
@@ -90,14 +109,15 @@ def title_meta(crawl: CrawlResult) -> dict:
         "mandatory": True,
         "why_it_matters": "The title and meta description are what a searcher sees in the result before clicking. "
                           "Missing or truncated ones lower click-through rate even when the page ranks.",
-        "how_measured": "For every crawled HTML page: first <title> in the document (SVG titles ignored) and "
-                        "<meta name=\"description\">, whitespace collapsed, length in characters.",
+        "how_measured": "For every crawled HTML page that is not noindex: first <title> in the document (SVG titles "
+                        "ignored) and <meta name=\"description\">, whitespace collapsed, length in characters.",
         "pass_rule": f"Title {config.TITLE_MIN}-{config.TITLE_MAX} chars and meta description "
                      f"{config.META_MIN}-{config.META_MAX} chars on every page (bounds inclusive).",
         "passed": n > 0 and both_ok == n,
         "score": _pct(title_ok_count + meta_ok_count, 2 * n),
         "summary": f"{both_ok} of {n} pages pass both checks; titles OK on {title_ok_count}, "
-                   f"meta descriptions OK on {meta_ok_count}.",
+                   f"meta descriptions OK on {meta_ok_count}."
+                   + (f" {excluded} noindex page(s) not audited." if excluded else ""),
         "issues": issues,
         "details": {"pages": rows, "duplicate_titles": duplicates},
     }
@@ -137,24 +157,30 @@ def broken_links(report: LinkReport) -> dict:
 # 3. Indexability (choice) -----------------------------------------------------
 
 def indexability(crawl: CrawlResult) -> dict:
-    rows, blocked, canonicalised = [], [], []
+    rows, blocked, canonicalised, intentional = [], [], [], []
     for p in crawl.pages:
         reasons = []
         if is_noindex(p):
+            if _is_account_page(p.url):
+                intentional.append(p.url)
+                rows.append({"url": p.url, "indexable": False, "reasons": ["noindex (account page, intended)"],
+                             "canonical": p.canonical, "canonical_points_elsewhere": False, "intentional": True})
+                continue
             reasons.append("noindex")
         if not crawl.robots.can_fetch("Googlebot", p.url):
             reasons.append("blocked for Googlebot in robots.txt")
         canonical_elsewhere = p.canonical is not None and p.canonical != p.url
         rows.append({"url": p.url, "indexable": not reasons, "reasons": reasons,
-                     "canonical": p.canonical, "canonical_points_elsewhere": canonical_elsewhere})
+                     "canonical": p.canonical, "canonical_points_elsewhere": canonical_elsewhere,
+                     "intentional": False})
         if reasons:
             blocked.append(f"{p.url} ({', '.join(reasons)})")
         elif canonical_elsewhere:
             canonicalised.append(p.url)
 
-    # Pages that deliberately point their canonical elsewhere are consolidations,
-    # not errors: they are left out of the denominator.
-    considered = [r for r in rows if r["reasons"] or not r["canonical_points_elsewhere"]]
+    # Left out of the denominator: pages whose canonical points elsewhere (a deliberate
+    # consolidation) and noindexed account pages (login, signup, cart...).
+    considered = [r for r in rows if not r["intentional"] and (r["reasons"] or not r["canonical_points_elsewhere"])]
     indexable = sum(1 for r in considered if r["indexable"])
     home_row = next((r for r in rows if r["url"] == crawl.start_url), None)
     home_ok = bool(home_row and home_row["indexable"])
@@ -177,11 +203,13 @@ def indexability(crawl: CrawlResult) -> dict:
                           "is. A stray 'noindex' left over from staging is one of the most expensive SEO mistakes.",
         "how_measured": "Per crawled page: <meta name=robots|googlebot> and X-Robots-Tag header for noindex/none, "
                         "robots.txt rules for Googlebot (longest-match), and whether rel=canonical points elsewhere.",
-        "pass_rule": "Home page indexable and at least 90% of the other audited pages indexable.",
+        "pass_rule": "Home page indexable and at least 90% of audited pages indexable (account pages such as "
+                     "login/signup/cart, and pages canonicalised elsewhere, are not counted).",
         "passed": home_ok and pct >= 90,
         "score": pct if home_ok else 0,
         "summary": f"{indexable} of {len(considered)} pages indexable"
                    + (f"; {len(canonicalised)} canonicalised to another URL" if canonicalised else "")
+                   + (f"; {len(intentional)} account page(s) noindexed on purpose" if intentional else "")
                    + ("" if home_ok else "; HOME PAGE NOT INDEXABLE"),
         "issues": issues,
         "details": {"pages": rows, "robots_txt_status": crawl.robots.status},
@@ -232,7 +260,7 @@ def ai_crawler_access(crawl: CrawlResult) -> dict:
 
 def structured_data(crawl: CrawlResult) -> dict:
     rows, without, invalid = [], [], []
-    for p in crawl.pages:
+    for p in _search_pages(crawl):
         ok = p.jsonld_valid > 0 and p.jsonld_invalid == 0
         rows.append({"url": p.url, "jsonld_blocks": p.jsonld_valid, "invalid_blocks": p.jsonld_invalid,
                      "types": sorted(set(p.jsonld_types)), "pass": ok})
@@ -259,7 +287,7 @@ def structured_data(crawl: CrawlResult) -> dict:
         "why_it_matters": "Schema.org markup tells search engines and AI systems, unambiguously, what the product "
                           "is, who makes it and what it costs. It enables rich results and helps AI answers quote "
                           "the brand correctly.",
-        "how_measured": "Per crawled page: <script type=\"application/ld+json\"> blocks are JSON-parsed and their "
+        "how_measured": "Per crawled page that is not noindex: <script type=\"application/ld+json\"> blocks are JSON-parsed and their "
                         "@type values collected (including @graph). Microdata/RDFa are not counted.",
         "pass_rule": "Home page declares Organization, WebSite, Product or SoftwareApplication, and at least 80% "
                      "of pages carry valid JSON-LD with no unparseable blocks.",

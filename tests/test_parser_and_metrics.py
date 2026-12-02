@@ -1,6 +1,6 @@
 import pytest
 
-from conftest import BASE, FakeSite, html, metric, page
+from conftest import BASE, JSONLD, FakeSite, html, metric, page
 from seo_audit.page_parser import is_noindex, parse_page
 
 
@@ -80,3 +80,20 @@ def test_structured_data_requires_homepage_entity(audit_site):
     site = FakeSite({"/": page(html(head_extra=""))})
     m = metric(audit_site(site), "structured_data")
     assert not m["passed"] and m["score"] == 0
+
+
+def test_noindexed_account_pages_are_intended_and_not_audited_for_titles(audit_site):
+    noindex = '<meta name="robots" content="noindex">'
+    site = FakeSite({
+        "/": page(html(body='<a href="/login">Log in</a> <a href="/features">Features</a>')),
+        "/login": page(html(title="Log in", meta=None, head_extra=noindex)),        # bad title, but noindex
+        "/features": page(html(head_extra=noindex + JSONLD)),                       # marketing page hidden: a real problem
+    })
+    audit = audit_site(site)
+    tm = metric(audit, "title_meta")
+    assert [r["url"] for r in tm["details"]["pages"]] == [f"{BASE}/"]               # noindex pages skipped
+    idx = metric(audit, "indexability")
+    rows = {r["url"]: r for r in idx["details"]["pages"]}
+    assert rows[f"{BASE}/login"]["intentional"] is True
+    assert rows[f"{BASE}/features"]["reasons"] == ["noindex"]
+    assert idx["score"] == 50 and not idx["passed"]                                 # 1 of 2 counted pages
