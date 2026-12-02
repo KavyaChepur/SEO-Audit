@@ -267,17 +267,28 @@ _FALLBACK_ORDER = ["indexability", "broken_links", "title_meta", "ai_crawler_acc
 
 
 def rule_based_actions(facts: dict) -> list:
+    """Deterministic list: failing metrics first (in _FALLBACK_ORDER), then a 'review'
+    item for metrics that pass but carry an informational note."""
     by_id = {m["id"]: m for m in facts["metrics"]}
-    actions = []
+    failing, review = [], []
     for mid in _FALLBACK_ORDER:
         m = by_id.get(mid)
         if not m or (m["passed"] and not m["issues"]):
             continue
-        title, owner, effort, why, how = _FALLBACK[mid]
-        actions.append({"priority": len(actions) + 1, "metric": mid, "title": title, "why": why,
-                        "how": how, "owner": owner, "effort": effort, "source": "rule_based",
-                        "fixes_issue": m["issues"][0] if m["issues"] else m["summary"]})
-    return actions[:MAX_ACTIONS]
+        if not m["passed"]:
+            title, owner, effort, why, how = _FALLBACK[mid]
+            failing.append({"metric": mid, "title": title, "why": why, "how": how, "owner": owner,
+                            "effort": effort, "source": "rule_based", "fixes_issue": m["issues"][0] if m["issues"] else m["summary"]})
+        else:
+            owner = _FALLBACK[mid][1]
+            review.append({"metric": mid, "title": f"Review a {m['name'].lower()} note (metric passes)",
+                           "why": "Not a failure, but worth a quick check that it is intended.",
+                           "how": "Open the pages listed and confirm the setup is deliberate.",
+                           "owner": owner, "effort": "low", "source": "rule_based", "fixes_issue": m["issues"][0]})
+    actions = (failing + review)[:MAX_ACTIONS]
+    for i, a in enumerate(actions, 1):
+        a["priority"] = i
+    return actions
 
 
 def generate_actions(audit: dict, llm=None, kb: KnowledgeBase | None = None) -> dict:

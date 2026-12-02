@@ -121,3 +121,15 @@ def test_wrong_count_copied_from_example_list_is_dropped():
          "title": "Shorten the 5 page titles that are too long"}]})
     actions, warnings = validate_actions(raw, facts, "")
     assert actions == [] and "['5']" in warnings[0]      # "5" exists in the OTHER issue: still rejected
+
+
+def test_rule_based_list_puts_failures_before_review_notes():
+    from seo_audit.llm import rule_based_actions
+    facts = {"metrics": [
+        {"id": "indexability", "name": "Indexability", "passed": True, "score": 100, "summary": "",
+         "issues": ["1 page(s) declare a canonical URL other than themselves"]},
+        {"id": "title_meta", "name": "Title and meta description", "passed": False, "score": 36, "summary": "",
+         "issues": ["17 title(s) outside 30-60 chars"]}]}
+    actions = rule_based_actions(facts)
+    assert [a["metric"] for a in actions] == ["title_meta", "indexability"]
+    assert actions[1]["title"].startswith("Review")
