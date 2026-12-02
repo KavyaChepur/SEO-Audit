@@ -200,7 +200,9 @@ def validate_actions(raw: str, facts: dict, guidance_text: str):
 
     metric_ids = {m["id"] for m in facts["metrics"] if not m["passed"] or m["issues"]}
     issues_by_metric = {m["id"]: m["issues"] for m in facts["metrics"]}
-    allowed_numbers = _numbers(json.dumps(facts)) | _numbers(guidance_text) | {str(i) for i in range(1, MAX_ACTIONS + 1)}
+    # No extra whitelist (an earlier {1..5} "for priorities" let "shorten the 5 titles"
+    # through when the crawler found 17; priority is a separate field, never checked here).
+    allowed_numbers = _numbers(json.dumps(facts)) | _numbers(guidance_text)
     actions = []
     for item in items:
         if not isinstance(item, dict):

@@ -108,3 +108,15 @@ def test_failing_metric_actions_outrank_informational_ones(audit_site):
     assert [(a["metric"], a["source"]) for a in actions["items"]] == [
         ("title_meta", "rule_based"), ("indexability", "llm")]
     assert actions["source"] == "llm (fake) + rule_based"
+
+
+def test_wrong_count_copied_from_example_list_is_dropped():
+    # Real llama3.2 output: the issue lists 5 example URLs, the model wrote "5 titles" (crawler: 17).
+    facts = {"site": "https://x.com/", "pages_crawled": 21, "overall_score": 84, "metrics": [
+        {"id": "title_meta", "name": "Title", "passed": False, "score": 36, "summary": "",
+         "issues": ["17 title(s) outside 30-60 chars: https://x.com/a (75 chars) (+12 more)"]}]}
+    raw = json.dumps({"actions": [
+        {"metric": "title_meta", "fixes_issue": "17 title(s) outside 30-60 chars",
+         "title": "Shorten the 5 page titles that are too long"}]})
+    actions, warnings = validate_actions(raw, facts, "")
+    assert actions == [] and "['5']" in warnings[0]
