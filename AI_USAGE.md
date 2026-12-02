@@ -58,10 +58,17 @@
 line under each action shows the truth.
 
 ## A part written or checked without AI
-> **TODO (candidate):** replace this with your own account. A suggestion that fits the project: check
-> `seo_audit/robots.py` by hand against Google's robots.txt rules (longest match wins, `Allow` wins ties,
-> `*` and `$`). It decides the AI-crawler metric, and the AI's first instinct, `urllib.robotparser`,
-> applies *first* match. Then explain in your own words why.
+I tested the app myself on real websites instead of relying only on the automated tests, because I wanted
+to see if it works on a real site.
+
+On website.com the report said "0 of 0 pages indexable", which made no sense because the site has many
+pages. The cause was that every link had extra tracking parameters added to the URL, so the crawler was only auditing
+copies of pages with those parameters. The LLM also suggested pointing each canonical tag to itself, which
+would have been wrong.
+
+I used Claude Code to fix it: the crawler now learns which parameters the site's canonical tags drop and
+ignores them. I ran the audit again and checked that the real pages were audited. It also showed a real
+problem on the site: its canonical URLs redirect back to the URLs with parameters.
 
 ## With one more day
 - Compare Groq, Gemini and llama3.2 systematically on the same saved audits (`--actions-from`), counting dropped actions.
