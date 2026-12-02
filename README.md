@@ -37,8 +37,8 @@ deterministic rule-based action list; the response says which kind you got (`act
 ## Run
 
 ```bash
-# Web page + API
-uvicorn seo_audit.api:app --reload          # open http://127.0.0.1:8000
+# Web page + API, opens Chrome automatically (Linux/macOS)
+./run.sh                                    # or: uvicorn seo_audit.api:app --reload, then open http://127.0.0.1:8000
 
 # API directly
 curl -X POST http://127.0.0.1:8000/api/audit -H 'content-type: application/json' \
