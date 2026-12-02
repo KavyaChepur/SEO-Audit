@@ -5,109 +5,286 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SEO audit — AI Marketing Intelligence Assistant</title>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; color: #222; }
-  form { display: flex; gap: .5rem; flex-wrap: wrap; }
-  input[type=text] { flex: 1; min-width: 260px; padding: .5rem; font-size: 1rem; }
-  input[type=number] { width: 5rem; padding: .5rem; }
-  button { padding: .5rem 1rem; font-size: 1rem; cursor: pointer; }
-  .score { font-size: 2.5rem; font-weight: 700; }
-  .card { border: 1px solid #ddd; border-radius: 6px; padding: .75rem 1rem; margin: .75rem 0; }
-  .pass { color: #0a7a2f; font-weight: 600; } .fail { color: #b42318; font-weight: 600; }
-  .error { background: #fdecea; border: 1px solid #f5c2c0; padding: .75rem; border-radius: 6px; }
-  table { border-collapse: collapse; width: 100%; font-size: .85rem; margin-top: .5rem; }
-  td, th { border: 1px solid #e5e5e5; padding: .3rem .4rem; text-align: left; vertical-align: top; word-break: break-word; }
-  .muted { color: #666; font-size: .9rem; }
-  details summary { cursor: pointer; }
+  :root {
+    --bg: #f5f7fb; --card: #fff; --text: #1d2433; --muted: #667085; --line: #e4e8f0;
+    --brand: #4f46e5; --brand-dark: #4338ca;
+    --pass: #12805c; --pass-bg: #e7f6ef; --fail: #c4320a; --fail-bg: #fdeee8;
+    --warn: #b54708; --warn-bg: #fef4e6; --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { background: linear-gradient(135deg, #312e81, #4f46e5); color: #fff; padding: 2rem 1rem 4.5rem; }
+  header .wrap h1 { margin: 0 0 .25rem; font-size: 1.6rem; }
+  header .wrap p { margin: 0; opacity: .85; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 1rem; }
+  main.wrap { margin-top: -3rem; padding-bottom: 3rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem; margin-bottom: 1rem;
+          box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  h2 { font-size: 1.1rem; margin: 0 0 1rem; }
+  .muted { color: var(--muted); font-size: .9rem; }
+
+  /* form */
+  form { display: flex; gap: .75rem; flex-wrap: wrap; align-items: end; }
+  .field { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; color: var(--muted); }
+  .field.url { flex: 1; min-width: 260px; }
+  input { font: inherit; font-size: 1rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 8px; color: var(--text); }
+  input:focus { outline: 2px solid #c7d2fe; border-color: var(--brand); }
+  input[type=number] { width: 7rem; }
+  button { font: inherit; font-weight: 600; padding: .72rem 1.4rem; border: 0; border-radius: 8px; background: var(--brand); color: #fff; cursor: pointer; }
+  button:hover { background: var(--brand-dark); } button:disabled { opacity: .6; cursor: wait; }
+
+  /* loading + errors */
+  .loading { display: none; align-items: center; gap: .75rem; margin-top: 1rem; color: var(--muted); }
+  .loading.on { display: flex; }
+  .spinner { width: 20px; height: 20px; border: 3px solid #c7d2fe; border-top-color: var(--brand); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .error { background: var(--fail-bg); color: var(--fail); border: 1px solid #f9c7b4; border-radius: 8px; padding: .8rem 1rem; margin-top: 1rem; }
+  .error code { background: rgba(0,0,0,.06); padding: 0 .3rem; border-radius: 4px; }
+
+  /* overview */
+  .overview { display: grid; grid-template-columns: 200px 1fr; gap: 1.5rem; align-items: center; }
+  @media (max-width: 700px) { .overview { grid-template-columns: 1fr; justify-items: center; } }
+  .ring { --pct: 0; --col: var(--pass); width: 170px; height: 170px; border-radius: 50%;
+          background: conic-gradient(var(--col) calc(var(--pct) * 1%), #edf0f6 0); display: grid; place-items: center; }
+  .ring-inner { width: 134px; height: 134px; background: #fff; border-radius: 50%; display: grid; place-items: center; text-align: center; }
+  .ring-score { font-size: 2.6rem; font-weight: 800; line-height: 1; }
+  .ring-label { font-size: .75rem; color: var(--muted); margin-top: .25rem; }
+  .ring-grade { font-size: .8rem; font-weight: 700; margin-top: .15rem; }
+  .site { font-size: 1.15rem; font-weight: 700; word-break: break-all; margin: 0 0 .4rem; }
+  .stats { display: flex; gap: .5rem; flex-wrap: wrap; margin: .6rem 0 1rem; }
+  .chip { display: inline-block; font-size: .78rem; padding: .2rem .6rem; border-radius: 999px; background: #eef0f6; color: #344054; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: .6rem; }
+  .tile { border: 1px solid var(--line); border-radius: 10px; padding: .7rem; cursor: pointer; text-decoration: none; color: inherit; }
+  .tile:hover { border-color: #c7d2fe; }
+  .tile .t-name { font-size: .8rem; color: var(--muted); min-height: 2.2em; }
+  .tile .t-score { font-size: 1.4rem; font-weight: 700; margin: .2rem 0 .4rem; }
+  .bar { height: 6px; background: #edf0f6; border-radius: 3px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 3px; }
+
+  /* badges */
+  .badge { font-size: .72rem; font-weight: 700; padding: .15rem .5rem; border-radius: 999px; letter-spacing: .02em; }
+  .badge.pass { background: var(--pass-bg); color: var(--pass); } .badge.fail { background: var(--fail-bg); color: var(--fail); }
+  .badge.review { background: var(--warn-bg); color: var(--warn); }
+
+  /* actions */
+  .action { display: grid; grid-template-columns: 2.2rem 1fr; gap: .8rem; padding: .9rem 0; border-top: 1px solid var(--line); }
+  .action:first-of-type { border-top: 0; }
+  .prio { width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: 700; }
+  .prio.review { background: #f79009; }
+  .a-title { font-weight: 700; margin-bottom: .3rem; }
+  .a-meta { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .4rem; }
+  .a-body { font-size: .93rem; line-height: 1.5; }
+  .evidence { margin-top: .5rem; font-size: .82rem; color: var(--muted); background: #f8f9fc; border-left: 3px solid #c7d2fe; padding: .45rem .6rem; border-radius: 4px; word-break: break-all; }
+  .notes { margin-top: .8rem; font-size: .8rem; color: var(--muted); }
+
+  /* metric details */
+  .m-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  .m-head h2 { margin: 0; }
+  .m-score { margin-left: auto; font-weight: 700; }
+  .m-summary { margin: .6rem 0; }
+  ul.issues { margin: .4rem 0; padding-left: 1.2rem; } ul.issues li { margin: .25rem 0; word-break: break-word; }
+  ul.issues li.note { color: var(--muted); }
+  details { margin-top: .6rem; } summary { cursor: pointer; color: var(--brand); font-weight: 600; font-size: .9rem; }
+  .explain { display: grid; gap: .4rem; font-size: .88rem; margin: .7rem 0; }
+  .explain b { color: var(--text); }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .82rem; margin-top: .5rem; }
+  th { text-align: left; background: #f8f9fc; color: var(--muted); font-weight: 600; }
+  td, th { border-bottom: 1px solid var(--line); padding: .45rem .5rem; vertical-align: top; word-break: break-word; }
+  td.ok { color: var(--pass); font-weight: 600; white-space: nowrap; } td.bad { color: var(--fail); font-weight: 600; white-space: nowrap; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 1rem; border-radius: 8px; overflow: auto; max-height: 420px; font-size: .78rem; }
+  footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 1rem; }
 </style>
 </head>
 <body>
-<h1>SEO audit</h1>
-<p class="muted">Enter a product website. The crawler measures five SEO metrics and a score; an LLM only words the action list.</p>
-<form id="f">
-  <input type="text" id="url" placeholder="https://example.com" required>
-  <label class="muted">max pages <input type="number" id="max" value="25" min="1" max="100"></label>
-  <button id="go">Audit</button>
-</form>
-<div id="status" class="muted"></div>
-<div id="out"></div>
+<header>
+  <div class="wrap">
+    <h1>SEO Audit</h1>
+    <p>Crawls a product website, measures five SEO metrics and an overall score. An LLM only words the action list.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card">
+    <form id="f">
+      <label class="field url">Website URL
+        <input type="text" id="url" placeholder="https://plausible.io" required autofocus>
+      </label>
+      <label class="field">Max pages
+        <input type="number" id="max" value="25" min="1" max="100">
+      </label>
+      <button id="go" type="submit">Run audit</button>
+    </form>
+    <div id="loading" class="loading"><div class="spinner"></div><span id="loading-text">Crawling the site…</span></div>
+    <div id="error"></div>
+  </section>
+  <div id="out"></div>
+</main>
+<footer>Metric values and the score come from the crawler, never from the LLM.</footer>
 
 <script>
-// All site-derived text is inserted with textContent: crawled titles are untrusted HTML.
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
-const table = (headers, rows) => {
-  const t = el('table'), h = t.insertRow();
-  headers.forEach(x => h.appendChild(el('th', x)));
-  rows.forEach(r => { const tr = t.insertRow(); r.forEach(c => tr.insertCell().textContent = c ?? '—'); });
-  return t;
+// Safety: every value that comes from the audited site is inserted with textContent,
+// never innerHTML, because crawled titles and URLs are untrusted.
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => {
+  const e = document.createElement(tag);
+  if (text !== undefined && text !== null) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
 };
+const add = (parent, ...kids) => { kids.forEach(k => k && parent.appendChild(k)); return parent; };
+const colorFor = (score) => score >= 90 ? 'var(--pass)' : score >= 60 ? 'var(--warn)' : 'var(--fail)';
+const badge = (passed) => el('span', passed ? 'PASS' : 'FAIL', 'badge ' + (passed ? 'pass' : 'fail'));
+const chip = (text) => el('span', text, 'chip');
 
-document.getElementById('f').addEventListener('submit', async (ev) => {
+function table(headers, rows) {
+  const wrap = el('div', null, 'table-wrap'), t = el('table'), h = t.createTHead().insertRow();
+  headers.forEach(x => h.appendChild(el('th', x)));
+  const body = t.createTBody();
+  rows.forEach(r => {
+    const tr = body.insertRow();
+    r.forEach(c => {
+      const td = tr.insertCell();
+      if (c && typeof c === 'object') { td.textContent = c.text; td.className = c.ok ? 'ok' : 'bad'; }
+      else td.textContent = (c === null || c === undefined || c === '') ? '—' : c;
+    });
+  });
+  return add(wrap, t);
+}
+const mark = (ok, text) => ({ ok, text: (ok ? '✓ ' : '✗ ') + text });
+
+// Progress messages while the (synchronous) audit request runs.
+const STEPS = ['Crawling the site…', 'Reading titles, meta tags and JSON-LD…', 'Checking internal links…',
+               'Computing the five metrics and the score…', 'Asking the LLM to word the action list…'];
+let stepTimer;
+
+$('f').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  const out = document.getElementById('out'), status = document.getElementById('status');
-  out.replaceChildren(); document.getElementById('go').disabled = true;
-  status.textContent = 'Crawling… this can take a minute.';
+  $('out').replaceChildren(); $('error').replaceChildren();
+  $('go').disabled = true; $('loading').classList.add('on');
+  let i = 0; $('loading-text').textContent = STEPS[0];
+  stepTimer = setInterval(() => { i = Math.min(i + 1, STEPS.length - 1); $('loading-text').textContent = STEPS[i]; }, 4000);
   try {
-    const res = await fetch('/api/audit', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: document.getElementById('url').value, max_pages: Number(document.getElementById('max').value) }) });
+    const res = await fetch('/api/audit', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: $('url').value, max_pages: Number($('max').value) }),
+    });
     const data = await res.json();
-    status.textContent = '';
-    if (!res.ok) { out.appendChild(el('div', `Error (${res.status}) ${data.error.code}: ${data.error.message}`, 'error')); return; }
-    render(data, out);
+    if (!res.ok) { showError(res.status, data.error); return; }
+    render(data);
   } catch (e) {
-    status.textContent = ''; out.appendChild(el('div', 'Request failed: ' + e, 'error'));
-  } finally { document.getElementById('go').disabled = false; }
+    showError(0, { code: 'network', message: 'Could not reach the server: ' + e });
+  } finally {
+    clearInterval(stepTimer); $('go').disabled = false; $('loading').classList.remove('on');
+  }
 });
 
-function render(a, out) {
-  out.appendChild(el('h2', a.site));
-  out.appendChild(el('div', `${a.overall.score}/100 · grade ${a.overall.grade}`, 'score'));
-  out.appendChild(el('p', `${a.overall.metrics_passed} of ${a.metrics.length} metrics pass · ${a.crawl.pages_crawled} pages crawled` +
-    (a.crawl.truncated ? ' (page limit reached)' : '') + ` · ${a.duration_seconds}s`, 'muted'));
+function showError(status, err) {
+  const box = el('div', null, 'error');
+  add(box, el('strong', 'Audit failed '), el('code', err.code), el('span', ' — ' + err.message));
+  if (err.details) err.details.forEach(d => add(box, el('div', `${d.field}: ${d.problem}`)));
+  $('error').appendChild(box);
+}
 
+function render(a) {
+  const out = $('out');
+
+  // Overview: score ring + metric tiles
+  const ov = el('section', null, 'card');
+  const grid = el('div', null, 'overview');
+  const ring = el('div', null, 'ring');
+  ring.style.setProperty('--pct', a.overall.score);
+  ring.style.setProperty('--col', colorFor(a.overall.score));
+  add(ring, add(el('div', null, 'ring-inner'),
+    add(el('div'), el('div', a.overall.score, 'ring-score'), el('div', 'out of 100', 'ring-label'), el('div', `grade ${a.overall.grade}`, 'ring-grade'))));
+  const right = el('div');
+  add(right, el('p', a.site, 'site'));
+  add(right, add(el('div', null, 'stats'),
+    chip(`${a.overall.metrics_passed}/${a.metrics.length} metrics pass`),
+    chip(`${a.crawl.pages_crawled} page${a.crawl.pages_crawled === 1 ? '' : 's'} crawled` + (a.crawl.truncated ? ' (limit reached)' : '')),
+    chip(`robots.txt: ${a.crawl.robots_txt}`),
+    chip(`${a.duration_seconds}s`)));
+  if (a.crawl.pages_crawled < 5) add(right, el('p',
+    'Only a few pages could be crawled: the score describes those pages only (the site may rely on JavaScript or a login).', 'muted'));
+  const tiles = el('div', null, 'tiles');
+  const weights = Object.fromEntries(a.overall.breakdown.map(b => [b.metric, b.weight]));
+  a.metrics.forEach(m => {
+    const t = el('a', null, 'tile'); t.href = '#m-' + m.id;
+    const bar = el('div', null, 'bar'), fill = el('span');
+    fill.style.width = m.score + '%'; fill.style.background = colorFor(m.score);
+    add(t, el('div', m.name, 't-name'),
+      add(el('div', null, 't-score'), el('span', m.score + ' '), badge(m.passed)),
+      add(bar, fill), el('div', `weight ${weights[m.id]}`, 'muted'));
+    tiles.appendChild(t);
+  });
+  add(right, tiles);
+  add(grid, ring, right); add(ov, grid); out.appendChild(ov);
+
+  // Action list
   if (a.actions) {
-    const box = el('div', undefined, 'card');
-    box.appendChild(el('h3', 'Action list for this week'));
-    box.appendChild(el('p', `Written by: ${a.actions.source}. Grounded on: ${a.actions.grounded_on.join('; ') || '—'}`, 'muted'));
-    const ol = el('ol');
+    const ac = el('section', null, 'card');
+    add(ac, el('h2', 'Action list for this week'));
+    if (!a.actions.items.length) add(ac, el('p', 'Nothing to fix: every metric passes.', 'muted'));
     a.actions.items.forEach(x => {
-      const li = el('li'); li.appendChild(el('strong', x.title));
-      li.appendChild(el('span', ` [${x.metric} · ${x.owner} · ${x.effort} effort] ${x.why} ${x.how}`));
-      li.appendChild(el('div', `Crawler evidence: ${x.fixes_issue} (written by ${x.source})`, 'muted'));
-      ol.appendChild(li);
+      const review = !x.metric_failed;
+      const row = el('div', null, 'action');
+      const body = el('div');
+      add(body, el('div', x.title, 'a-title'),
+        add(el('div', null, 'a-meta'),
+          el('span', review ? 'REVIEW' : 'FIX', 'badge ' + (review ? 'review' : 'fail')),
+          chip(x.metric), chip('owner: ' + x.owner), chip(x.effort + ' effort'),
+          chip(x.source === 'llm' ? 'worded by LLM' : 'rule-based')),
+        el('div', `${x.why} ${x.how}`.trim(), 'a-body'),
+        add(el('div', null, 'evidence'), el('b', 'Crawler evidence: '), el('span', x.fixes_issue)));
+      add(row, el('div', x.priority, 'prio' + (review ? ' review' : '')), body);
+      ac.appendChild(row);
     });
-    box.appendChild(ol);
-    a.actions.warnings.forEach(w => box.appendChild(el('div', 'note: ' + w, 'muted')));
-    out.appendChild(box);
+    const notes = el('div', null, 'notes');
+    add(notes, el('div', `Written by: ${a.actions.source}` +
+      (a.actions.grounded_on.length ? ` · guidance retrieved: ${a.actions.grounded_on.join('; ')}` : '')));
+    a.actions.warnings.forEach(w => add(notes, el('div', 'note: ' + w)));
+    add(ac, notes); out.appendChild(ac);
   }
 
+  // Metric detail cards
   a.metrics.forEach(m => {
-    const c = el('div', undefined, 'card');
-    const h = el('h3', `${m.name}${m.mandatory ? ' (mandatory)' : ''} — `);
-    h.appendChild(el('span', m.passed ? 'PASS' : 'FAIL', m.passed ? 'pass' : 'fail'));
-    h.appendChild(el('span', ` · ${m.score}/100`));
-    c.appendChild(h);
-    c.appendChild(el('p', m.summary));
-    if (m.issues.length) { const ul = el('ul'); m.issues.forEach(i => ul.appendChild(el('li', i))); c.appendChild(ul); }
-    if (m.notes && m.notes.length) { const ul = el('ul', undefined, 'muted'); m.notes.forEach(n => ul.appendChild(el('li', 'note: ' + n))); c.appendChild(ul); }
-    const d = el('details'); d.appendChild(el('summary', 'How this is measured and details'));
-    d.appendChild(el('p', 'Why: ' + m.why_it_matters)); d.appendChild(el('p', 'How: ' + m.how_measured));
-    d.appendChild(el('p', 'Pass rule: ' + m.pass_rule));
+    const c = el('section', null, 'card'); c.id = 'm-' + m.id;
+    add(c, add(el('div', null, 'm-head'),
+      el('h2', m.name + (m.mandatory ? ' (mandatory)' : '')), badge(m.passed), el('span', m.score + '/100', 'm-score')));
+    add(c, el('p', m.summary, 'm-summary'));
+    if (m.issues.length || (m.notes && m.notes.length)) {
+      const ul = el('ul', null, 'issues');
+      m.issues.forEach(i => add(ul, el('li', i)));
+      (m.notes || []).forEach(n => add(ul, el('li', 'Note: ' + n, 'note')));
+      add(c, ul);
+    }
+    const d = el('details');
+    add(d, el('summary', 'How this is measured · page details'));
+    add(d, add(el('div', null, 'explain'),
+      add(el('div'), el('b', 'Why it matters: '), el('span', m.why_it_matters)),
+      add(el('div'), el('b', 'How measured: '), el('span', m.how_measured)),
+      add(el('div'), el('b', 'Pass rule: '), el('span', m.pass_rule))));
     const det = m.details;
-    if (m.id === 'title_meta') d.appendChild(table(['Page', 'Title', 'len', 'Meta description', 'len'],
-      det.pages.map(r => [r.url, r.title, (r.title_pass ? '✅ ' : '❌ ') + r.title_length, r.meta_description, (r.meta_pass ? '✅ ' : '❌ ') + r.meta_length])));
-    if (m.id === 'broken_links' && det.broken.length) d.appendChild(table(['Broken link', 'Status', 'Found on'],
-      det.broken.map(b => [b.url, b.status, b.found_on.join(', ')])));
-    if (m.id === 'indexability') d.appendChild(table(['Page', 'Indexable', 'Reasons', 'Canonical'],
-      det.pages.map(r => [r.url, r.indexable ? '✅' : '❌', r.reasons.join(', '), r.canonical])));
-    if (m.id === 'ai_crawler_access') d.appendChild(table(['Crawler', 'Used by', 'Access'],
-      det.search_bots.map(b => [b.bot, b.used_by, `${b.state} (${b.pages_allowed}/${b.pages_checked})`])));
-    if (m.id === 'structured_data') d.appendChild(table(['Page', 'Valid', 'Types'],
-      det.pages.map(r => [r.url, r.pass ? '✅' : '❌', r.types.join(', ')])));
-    c.appendChild(d); out.appendChild(c);
+    if (m.id === 'title_meta') add(d, table(['Page', 'Title', 'Length', 'Meta description', 'Length'],
+      det.pages.map(r => [r.url, r.title, mark(r.title_pass, r.title_length), r.meta_description, mark(r.meta_pass, r.meta_length)])));
+    if (m.id === 'broken_links') add(d, det.broken.length
+      ? table(['Broken link', 'HTTP status', 'Found on'], det.broken.map(b => [b.url, b.status, b.found_on.join(', ')]))
+      : el('p', `All ${det.checked} internal links answered without a 4xx/5xx error.`, 'muted'));
+    if (m.id === 'indexability') add(d, table(['Page', 'Indexable', 'Reasons', 'Canonical'],
+      det.pages.map(r => [r.url, mark(r.indexable || r.intentional, r.indexable ? 'yes' : r.intentional ? 'no (intended)' : 'no'), r.reasons.join(', '), r.canonical])));
+    if (m.id === 'ai_crawler_access') add(d, table(['Crawler', 'Used by', 'Access'],
+      det.search_bots.map(b => [b.bot, b.used_by, mark(b.state === 'allowed', `${b.state} (${b.pages_allowed}/${b.pages_checked} pages)`)])));
+    if (m.id === 'structured_data') add(d, table(['Page', 'Valid JSON-LD', 'Types'],
+      det.pages.map(r => [r.url, mark(r.pass, r.pass ? 'yes' : 'no'), r.types.join(', ')])));
+    add(c, d); out.appendChild(c);
   });
 
-  const raw = el('details'); raw.appendChild(el('summary', 'Raw JSON'));
-  raw.appendChild(el('pre', JSON.stringify(a, null, 2))); out.appendChild(raw);
+  // Raw JSON for the curious / the demo
+  const raw = el('section', null, 'card');
+  const rd = el('details');
+  add(rd, el('summary', 'Raw JSON returned by POST /api/audit'), el('pre', JSON.stringify(a, null, 2)));
+  add(raw, rd); out.appendChild(raw);
+  out.firstChild.scrollIntoView({ behavior: 'smooth' });
 }
 </script>
 </body>
