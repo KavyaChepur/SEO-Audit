@@ -3,37 +3,49 @@
 ## Tools and what they did
 - **Claude Code (Claude Opus).** Read the brief and drafted most of the code, tests and these documents,
   working in small commits that I reviewed. The commit history shows the iterations.
-- **Ollama + llama3.2 (3B, local, free).** The LLM inside the app that words the action list. A local
-  model meant no API key and no data leaving the machine.
+- **LLMs inside the app (free tiers).** They word the action list.
+  - Groq `openai/gpt-oss-120b` was used for RESULTS.md.
+  - Local Ollama `llama3.2` (3B) was used during development.
+  - The Gemini connection was tested.
 - **AI was not used for any metric value or the score.** They are computed in `seo_audit/metrics.py`.
 
 ## Where the AI was wrong, and how it was caught
-1. **Coding assistant, duplicate pages.** The first crawler treated `www.shop.example.com/pricing` and
-   `shop.example.com/pricing` as two pages, although the design said they are one site. **Caught by** the
-   full-audit test, which listed one page too many. Fixed with a `dedup_key` in the crawler.
-2. **Coding assistant, a metric that penalised correct behaviour.** The first indexability metric failed
-   plausible.io for noindexing `/login` and `/register`, which is exactly right for those pages.
-   **Caught by** reading the first live report: a FAIL that a marketer would dismiss.
-3. **The in-app LLM wrote wrong actions.** All examples are from real plausible.io runs.
-   - **What it got wrong:**
-     - it told the marketer to "remove noindex tags" inside a *title* action;
-     - it suggested "remove trailing commas from JSON-LD" when no JSON-LD was invalid;
-     - it wrote "shorten the **5** titles" when the crawler found **17** (it counted the 5 example URLs);
-     - it wrote "**Add** meta description" for descriptions that were too *long*.
-   - **Caught by** comparing each action with the crawler data next to it.
-   - **The fix took four rounds.** My own validator also had a loophole: it whitelisted 1–5 "for
-     priorities", so "5" passed. Checking numbers against *all* facts then let "5" through via another
-     issue's "+5 more".
-   - **The final design:** code builds the candidate actions, the LLM only picks, orders and words them by
-     id, and each action shows the crawler evidence it is based on.
-   - **Measured:** over 5 runs, the old prompt gave 1 usable list, 1 timeout and 3 wrong ones. With the new
-     design, every run gives valid JSON, and the bad wording is dropped and replaced by a labelled
-     rule-based item.
-4. **Coding assistant, empty denominator.** When every page canonicalised elsewhere, indexability scored
-   0% (0 of 0). **Caught by** a new test whose expected result came out wrong.
+1. **Coding assistant, duplicate pages (three times).**
+   - First, www/apex variants were crawled as two pages. **Caught by** a test.
+   - Then, on notebook.google.com, `/download` *redirected* to `/?utm_source=...`, so the home page was
+     audited twice. That produced a false "shared title" note and doubled the title issue. **Caught by**
+     the output: "2 pages" for a one-page site.
+   - Fixed by de-duplicating on a key that ignores www and tracking parameters, checked just before a
+     page is parsed.
+2. **Coding assistant, wrong facts and judgments.**
+   - The default Groq model name was out of date (`model_not_found`). **Caught by** a one-line test
+     call; replaced with a model from Groq's live model list.
+   - The first indexability metric failed plausible.io for noindexing `/login`, which is correct.
+     **Caught by** reading the first live report.
+   - A 0-of-0 denominator scored 0%. **Caught by** a test.
+3. **The in-app LLM wrote wrong actions.** All examples are from real runs.
+   - **llama3.2:**
+     - "remove noindex tags" inside a *title* action;
+     - "remove trailing commas from JSON-LD" when none was invalid;
+     - "shorten the **5** titles" when the crawler found **17**;
+     - "**add** meta description" for descriptions that were too *long*.
+   - **gpt-oss-120b:** advised pointing a tracking URL's canonical (and `/docs` → `/docs/`) "to itself",
+     which is wrong SEO. Part of the cause was *my* knowledge-base paragraph; the other part was that the
+     note did not show the canonical target.
+   - **Caught by** comparing each action with the crawler evidence printed next to it.
+   - **Fixes:**
+     - code builds the candidate actions, and the LLM only picks, orders and words them by id;
+     - numbers must come from the action's own issue;
+     - title/meta wording must name the right element;
+     - the guidance was corrected;
+     - the code now recognises canonical URL variants (trailing slash, case, tracking parameters).
+   - **My own checks were wrong too.**
+     - A 1–5 "priority" whitelist let "5 titles" through.
+     - Banning "add" also rejected "Add a longer title" for a too-*short* title.
+     - Each was found on a live run and now has a regression test.
 
-**Still not caught:** the LLM says "fix canonical tags on all pages" when one page is affected. The
-evidence line under it shows the truth, but the wording check does not catch it.
+**Still not caught:** wording that overstates scope (e.g. "all pages" when one is affected). The evidence
+line under each action shows the truth.
 
 ## A part written or checked without AI
 > **TODO (candidate):** replace this with your own account. A suggestion that fits the project: check
@@ -42,7 +54,7 @@ evidence line under it shows the truth, but the wording check does not catch it.
 > applies *first* match. Then explain in your own words why.
 
 ## With one more day
-- Run the action step with Groq `llama-3.3-70b` and compare it with llama3.2 on the same saved audit (`--actions-from`).
+- Compare Groq, Gemini and llama3.2 systematically on the same saved audits (`--actions-from`), counting dropped actions.
 - Estimate title width in pixels, with a "warning" band instead of a hard 60-character cut-off.
 - Run audits as background jobs (POST returns an id, then poll), and stream progress to the web page.
 - Read `sitemap.xml` to find pages the link graph misses, and report sitemap URLs that return errors.

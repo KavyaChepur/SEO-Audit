@@ -8,6 +8,7 @@
 | "Crawls the site": how much of it? | Breadth-first from the home page, same site only, default 25 pages (max 100). Closest-to-home pages matter most to marketers. The report says when the limit was hit. |
 | What is "internal"? | `www.x.com` and `x.com` count as one site; `docs.x.com` is another site. Mailto/tel/JS links are ignored. |
 | "Characters" in 30–60 / 70–160 | Unicode characters after HTML entities are decoded and whitespace collapsed; bounds are inclusive. The brief's character rule is used even though Google truncates by pixel width. |
+| When are two URLs the same page? | When they differ only by www, a fragment, or tracking parameters (`utm_*`, `gclid`, `fbclid`…). Such a page is audited once, however it was reached (link or redirect). A canonical that differs only by trailing slash or letter case is correct and is not reported. |
 | "Present" | An empty `<title>` or `content=""` counts as missing. An `<svg><title>` is not a page title. With duplicate tags, the first is used and the duplicate is flagged. |
 | "Each page" | Only pages that can appear in search. Noindexed pages (login, signup) are not judged on titles or JSON-LD, because they never show in results. |
 | Broken = 4xx/5xx; what about 429 or timeouts? | 429 means "you are rate-limited", not "page missing", so it is reported as *unverified*, as are timeouts. Redirects are followed; the final status counts. |
@@ -35,7 +36,7 @@
 1. **The 60-character title rule.** It flags 17 of 21 plausible.io titles, mostly because of a brand
    suffix. A pixel-width estimate would match what searchers actually see, and could become a "warning" band.
 2. **The LLM's role.** A 3B local model needed four rounds of validation (wrong counts, wrong metric,
-   "add" vs "shorten"). With a stronger model (Groq 70B) I would compare the outputs. The checks would
+   "add" vs "shorten"). With a stronger model (Groq gpt-oss-120b) I would compare the outputs. The checks would
    still stay: they are the guarantee, not the model.
 3. **Robots.txt as the only signal for AI access.** Many CDNs block AI bots at the firewall even when
    robots.txt allows them. Detecting this honestly would need requests from the bots' real IP ranges, so

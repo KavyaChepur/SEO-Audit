@@ -1,6 +1,6 @@
 # SEO audit: https://plausible.io/
 
-Audited 2026-12-02T08:34:21+00:00 · 24 pages crawled (limit 25, more pages exist) · robots.txt: ok · took 49.9 s
+Audited 2026-12-02T09:05:29+00:00 · 24 pages crawled (limit 25, more pages exist) · robots.txt: ok · took 16.0 s
 
 ## Overall SEO score: 84/100 (grade B)
 
@@ -10,24 +10,20 @@ Audited 2026-12-02T08:34:21+00:00 · 24 pages crawled (limit 25, more pages exis
 |---|---|---|---|---|
 | Title and meta description (mandatory) | FAIL | 36 | 25 | 3 of 21 pages pass both checks; titles OK on 4, meta descriptions OK on 11. 3 noindex page(s) not audited. |
 | Broken internal links (mandatory) | PASS | 100 | 20 | 0 broken of 264 internal links checked |
-| Indexability | PASS | 100 | 25 | 20 of 20 pages indexable; 1 canonicalised to another URL; 3 account page(s) noindexed on purpose |
+| Indexability | PASS | 100 | 25 | 21 of 21 pages indexable; 3 account page(s) noindexed on purpose |
 | AI search crawler access | PASS | 100 | 15 | 6 of 6 AI search crawlers fully allowed |
 | Structured data (JSON-LD) | PASS | 100 | 15 | 21 of 21 pages have valid JSON-LD; home page types: Organization, WebSite |
 
-## Action list for this week (source: llm (ollama:llama3.2) + rule_based)
+## Action list for this week (source: llm (groq:openai/gpt-oss-120b))
 
-1. **Trim title length on all pages** [title_meta, owner: marketing, effort: low]  
-   Avoid truncated titles in search results and waste space Edit title tags to be 60 characters or less, with brand at the end  
+1. **Shorten titles longer than 60 characters** [title_meta, owner: content, effort: medium]  
+   Long titles get truncated in search results, reducing relevance and click‑through rates. Edit each title tag to be 60 characters or fewer, keeping primary keywords and brand at the front.  
    *Crawler evidence:* 17 title(s) longer than 60 chars: https://plausible.io/ (75 chars), https://plausible.io/simple-web-analytics (79 chars), https://plausible.io/lightweight-web-analytics (79 chars), https://plausible.io/privacy-focused-web-analytics (100 chars), https://plausible.io/open-source-website-analytics (62 chars) (+12 more) *(written by: llm)*
-2. **Fix: 10 meta description(s) longer than 160 chars** [title_meta, owner: content, effort: medium]  
-   Titles and descriptions are the ad copy of the search result and drive click-through. Write a unique 30-60 character title and 70-160 character description for each page listed.  
-   *Crawler evidence:* 10 meta description(s) longer than 160 chars: https://plausible.io/simple-web-analytics (169 chars), https://plausible.io/lightweight-web-analytics (162 chars), https://plausible.io/privacy-focused-web-analytics (165 chars), https://plausible.io/open-source-website-analytics (173 chars), https://plausible.io/for-ecommerce (201 chars) (+5 more) *(written by: rule_based)*
-3. **Fix canonical tags on all pages** [indexability, owner: engineering, effort: medium]  
-   Avoid dropping unique pages in favour of others and ensure correct ranking Edit rel canonical link to point to the same URL as the page itself  
-   *Crawler evidence:* 1 page(s) declare a canonical URL other than themselves (check intended): https://plausible.io/docs *(written by: llm)*
+2. **Trim meta descriptions longer than 160 characters** [title_meta, owner: content, effort: medium]  
+   Overly long meta descriptions are cut off, hurting click‑through potential. Rewrite each meta description to stay within 160 characters, highlighting the page’s value proposition and a call to action.  
+   *Crawler evidence:* 10 meta description(s) longer than 160 chars: https://plausible.io/simple-web-analytics (169 chars), https://plausible.io/lightweight-web-analytics (162 chars), https://plausible.io/privacy-focused-web-analytics (165 chars), https://plausible.io/open-source-website-analytics (173 chars), https://plausible.io/for-ecommerce (201 chars) (+5 more) *(written by: llm)*
 
-Guidance retrieved for the LLM: Writing a meta description, Missing meta description, Canonical tags, Writing a good title tag.
-- note: Dropped action 'Add meta description to top-traffic pages': does not match the issue '10 meta description(s) longer than 160 chars: http'
+Guidance retrieved for the LLM: Writing a meta description, Missing meta description.
 
 ## Title and meta description: FAIL (36/100)
 
@@ -75,9 +71,7 @@ Guidance retrieved for the LLM: Writing a meta description, Missing meta descrip
 - **Why it matters:** A page that search engines are told not to index cannot rank or be cited, however good it is. A stray 'noindex' left over from staging is one of the most expensive SEO mistakes.
 - **How measured:** Per crawled page: <meta name=robots|googlebot> and X-Robots-Tag header for noindex/none, robots.txt rules for Googlebot (longest-match), and whether rel=canonical points elsewhere.
 - **Pass rule:** Home page indexable and at least 90% of audited pages indexable (account pages such as login/signup/cart, and pages canonicalised elsewhere, are not counted).
-- **Result:** 20 of 20 pages indexable; 1 canonicalised to another URL; 3 account page(s) noindexed on purpose
-- **Issues:**
-  - 1 page(s) declare a canonical URL other than themselves (check intended): https://plausible.io/docs
+- **Result:** 21 of 21 pages indexable; 3 account page(s) noindexed on purpose
 
 ## AI search crawler access: PASS (100/100)
 
@@ -89,7 +83,7 @@ Guidance retrieved for the LLM: Writing a meta description, Missing meta descrip
 | Crawler | Used by | Access |
 |---|---|---|
 | Googlebot | Google Search and Google AI Overviews | allowed (24/24 pages) |
-| Bingbot | Bing, Microsoft Copilot (and a source for ChatGPT search) | allowed (24/24 pages) |
+| Bingbot | Bing search and Microsoft Copilot | allowed (24/24 pages) |
 | OAI-SearchBot | ChatGPT search results | allowed (24/24 pages) |
 | ChatGPT-User | ChatGPT fetching a page a user asked about | allowed (24/24 pages) |
 | PerplexityBot | Perplexity answers | allowed (24/24 pages) |

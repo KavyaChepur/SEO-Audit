@@ -1,8 +1,8 @@
 {
-  "audit_id": "8f4c3ffac597",
+  "audit_id": "c42eca40fce9",
   "url": "https://plausible.io/",
   "site": "https://plausible.io/",
-  "audited_at": "2026-12-02T08:34:21+00:00",
+  "audited_at": "2026-12-02T09:05:29+00:00",
   "crawl": {
     "pages_crawled": 24,
     "urls_fetched": 25,
@@ -87,6 +87,7 @@
         "17 title(s) longer than 60 chars: https://plausible.io/ (75 chars), https://plausible.io/simple-web-analytics (79 chars), https://plausible.io/lightweight-web-analytics (79 chars), https://plausible.io/privacy-focused-web-analytics (100 chars), https://plausible.io/open-source-website-analytics (62 chars) (+12 more)",
         "10 meta description(s) longer than 160 chars: https://plausible.io/simple-web-analytics (169 chars), https://plausible.io/lightweight-web-analytics (162 chars), https://plausible.io/privacy-focused-web-analytics (165 chars), https://plausible.io/open-source-website-analytics (173 chars), https://plausible.io/for-ecommerce (201 chars) (+5 more)"
       ],
+      "notes": [],
       "details": {
         "pages": [
           {
@@ -377,6 +378,7 @@
       "score": 100,
       "summary": "0 broken of 264 internal links checked",
       "issues": [],
+      "notes": [],
       "details": {
         "checked": 264,
         "broken": [],
@@ -394,10 +396,9 @@
       "pass_rule": "Home page indexable and at least 90% of audited pages indexable (account pages such as login/signup/cart, and pages canonicalised elsewhere, are not counted).",
       "passed": true,
       "score": 100,
-      "summary": "20 of 20 pages indexable; 1 canonicalised to another URL; 3 account page(s) noindexed on purpose",
-      "issues": [
-        "1 page(s) declare a canonical URL other than themselves (check intended): https://plausible.io/docs"
-      ],
+      "summary": "21 of 21 pages indexable; 3 account page(s) noindexed on purpose",
+      "issues": [],
+      "notes": [],
       "details": {
         "pages": [
           {
@@ -541,7 +542,7 @@
             "indexable": true,
             "reasons": [],
             "canonical": "https://plausible.io/docs/",
-            "canonical_points_elsewhere": true,
+            "canonical_points_elsewhere": false,
             "intentional": false
           },
           {
@@ -613,6 +614,7 @@
       "score": 100,
       "summary": "6 of 6 AI search crawlers fully allowed",
       "issues": [],
+      "notes": [],
       "details": {
         "search_bots": [
           {
@@ -626,7 +628,7 @@
           },
           {
             "bot": "Bingbot",
-            "used_by": "Bing, Microsoft Copilot (and a source for ChatGPT search)",
+            "used_by": "Bing search and Microsoft Copilot",
             "state": "allowed",
             "home_allowed": true,
             "pages_allowed": 24,
@@ -709,6 +711,7 @@
       "score": 100,
       "summary": "21 of 21 pages have valid JSON-LD; home page types: Organization, WebSite",
       "issues": [],
+      "notes": [],
       "details": {
         "pages": [
           {
@@ -916,54 +919,38 @@
     "AI crawler access is read from robots.txt only; CDN/firewall bot blocking is not detected."
   ],
   "actions": {
-    "source": "llm (ollama:llama3.2) + rule_based",
+    "source": "llm (groq:openai/gpt-oss-120b)",
     "grounded_on": [
       "Writing a meta description",
-      "Missing meta description",
-      "Canonical tags",
-      "Writing a good title tag"
+      "Missing meta description"
     ],
-    "warnings": [
-      "Dropped action 'Add meta description to top-traffic pages': does not match the issue '10 meta description(s) longer than 160 chars: http'"
-    ],
+    "warnings": [],
     "items": [
       {
         "metric": "title_meta",
-        "title": "Trim title length on all pages",
+        "title": "Shorten titles longer than 60 characters",
         "fixes_issue": "17 title(s) longer than 60 chars: https://plausible.io/ (75 chars), https://plausible.io/simple-web-analytics (79 chars), https://plausible.io/lightweight-web-analytics (79 chars), https://plausible.io/privacy-focused-web-analytics (100 chars), https://plausible.io/open-source-website-analytics (62 chars) (+12 more)",
-        "why": "Avoid truncated titles in search results and waste space",
-        "how": "Edit title tags to be 60 characters or less, with brand at the end",
-        "owner": "marketing",
-        "effort": "low",
+        "why": "Long titles get truncated in search results, reducing relevance and click‑through rates.",
+        "how": "Edit each title tag to be 60 characters or fewer, keeping primary keywords and brand at the front.",
+        "owner": "content",
+        "effort": "medium",
         "source": "llm",
         "metric_failed": true,
         "priority": 1
       },
       {
         "metric": "title_meta",
-        "title": "Fix: 10 meta description(s) longer than 160 chars",
-        "why": "Titles and descriptions are the ad copy of the search result and drive click-through.",
-        "how": "Write a unique 30-60 character title and 70-160 character description for each page listed.",
+        "title": "Trim meta descriptions longer than 160 characters",
+        "fixes_issue": "10 meta description(s) longer than 160 chars: https://plausible.io/simple-web-analytics (169 chars), https://plausible.io/lightweight-web-analytics (162 chars), https://plausible.io/privacy-focused-web-analytics (165 chars), https://plausible.io/open-source-website-analytics (173 chars), https://plausible.io/for-ecommerce (201 chars) (+5 more)",
+        "why": "Overly long meta descriptions are cut off, hurting click‑through potential.",
+        "how": "Rewrite each meta description to stay within 160 characters, highlighting the page’s value proposition and a call to action.",
         "owner": "content",
         "effort": "medium",
-        "source": "rule_based",
-        "fixes_issue": "10 meta description(s) longer than 160 chars: https://plausible.io/simple-web-analytics (169 chars), https://plausible.io/lightweight-web-analytics (162 chars), https://plausible.io/privacy-focused-web-analytics (165 chars), https://plausible.io/open-source-website-analytics (173 chars), https://plausible.io/for-ecommerce (201 chars) (+5 more)",
+        "source": "llm",
         "metric_failed": true,
         "priority": 2
-      },
-      {
-        "metric": "indexability",
-        "title": "Fix canonical tags on all pages",
-        "fixes_issue": "1 page(s) declare a canonical URL other than themselves (check intended): https://plausible.io/docs",
-        "why": "Avoid dropping unique pages in favour of others and ensure correct ranking",
-        "how": "Edit rel canonical link to point to the same URL as the page itself",
-        "owner": "engineering",
-        "effort": "medium",
-        "source": "llm",
-        "metric_failed": false,
-        "priority": 3
       }
     ]
   },
-  "duration_seconds": 49.9
+  "duration_seconds": 16.0
 }

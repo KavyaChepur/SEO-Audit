@@ -27,7 +27,7 @@ cp .env.example .env               # optional: choose an LLM (see below)
 ```
 
 **LLM (optional; all options are free):**
-- `GROQ_API_KEY` (Groq free tier, `llama-3.3-70b-versatile`): recommended.
+- `GROQ_API_KEY` (Groq free tier, `openai/gpt-oss-120b`): recommended.
 - `GEMINI_API_KEY` (Gemini free tier).
 - Ollama running locally (`ollama pull llama3.2`).
 
@@ -64,13 +64,14 @@ python -m seo_audit.cli --actions-from reports/plausible.json
 LLM_PROVIDER=none python -m pytest -q
 ```
 
-62 tests, with no network needed: a fake website is served through `httpx.MockTransport`. They cover:
+67 tests, with no network needed: a fake website is served through `httpx.MockTransport`. They cover:
 - **Valid inputs:** a full audit, URL normalisation, the API returning JSON.
 - **Invalid inputs:** bad schemes, credentials, localhost/private IPs, bad request bodies, unreachable sites.
 - **Edge cases:**
   - an `<svg><title>` mistaken for the page title;
   - inclusive 30/60 and 70/160 bounds;
-  - www/apex duplicate pages;
+  - duplicate pages (www/apex, tracking parameters, redirects to a tracked URL);
+  - a canonical that only adds a trailing slash;
   - HEAD answering 405 while GET works;
   - 429 counted as unverified, not broken;
   - redirect loops;
@@ -105,11 +106,9 @@ Reasons and trade-offs are in [DECISIONS.md](DECISIONS.md); how AI was used is i
 
 - **Works:**
   - the crawl, all five metrics, the score, the API, the web page and the CLI;
-  - the LLM step with Ollama: tested live with llama3.2;
-  - all 62 tests.
-- **Not verified live:**
-  - Groq and Gemini: the code is written against their documented APIs, but no keys were available, so
-    neither has been called.
+  - all 67 tests.
+- **LLM providers tested live:** Groq (`openai/gpt-oss-120b`, used for RESULTS.md), Gemini
+  (`gemini-2.5-flash`, connection test) and Ollama (`llama3.2`).
 - **Limitations:**
   - JavaScript-rendered content is not seen.
   - AI-crawler access is read from robots.txt only; a CDN/firewall that blocks bots is not detected.
