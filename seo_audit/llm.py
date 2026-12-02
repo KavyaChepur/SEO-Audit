@@ -200,9 +200,7 @@ def validate_actions(raw: str, facts: dict, guidance_text: str):
 
     metric_ids = {m["id"] for m in facts["metrics"] if not m["passed"] or m["issues"]}
     issues_by_metric = {m["id"]: m["issues"] for m in facts["metrics"]}
-    # No extra whitelist (an earlier {1..5} "for priorities" let "shorten the 5 titles"
-    # through when the crawler found 17; priority is a separate field, never checked here).
-    allowed_numbers = _numbers(json.dumps(facts)) | _numbers(guidance_text)
+    guidance_numbers = _numbers(guidance_text)
     actions = []
     for item in items:
         if not isinstance(item, dict):
@@ -213,13 +211,16 @@ def validate_actions(raw: str, facts: dict, guidance_text: str):
             warnings.append(f"Dropped action with unknown or passing metric '{metric}'")
             continue
         texts = " ".join(str(item.get(k, "")) for k in ("title", "why", "how"))
-        invented = sorted(_numbers(texts) - allowed_numbers)
-        if invented:
-            warnings.append(f"Dropped action '{title[:60]}': numbers {invented} are not in the crawler data")
-            continue
         issue = _match_issue(str(item.get("fixes_issue", "")), issues_by_metric.get(metric, []))
         if issue is None:
             warnings.append(f"Dropped action '{title[:60]}': does not quote a {metric} issue from the crawler")
+            continue
+        # Every number must come from the issue this action fixes (or the guidance).
+        # Checking against *all* facts was too loose: "shorten the 5 titles" (crawler: 17)
+        # passed because "+5 more" appeared in a different issue.
+        invented = sorted(_numbers(texts) - _numbers(issue) - guidance_numbers)
+        if invented:
+            warnings.append(f"Dropped action '{title[:60]}': numbers {invented} are not in the crawler issue")
             continue
         off_topic = _off_topic_words(metric, texts)
         if off_topic:

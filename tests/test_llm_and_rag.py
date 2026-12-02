@@ -114,9 +114,10 @@ def test_wrong_count_copied_from_example_list_is_dropped():
     # Real llama3.2 output: the issue lists 5 example URLs, the model wrote "5 titles" (crawler: 17).
     facts = {"site": "https://x.com/", "pages_crawled": 21, "overall_score": 84, "metrics": [
         {"id": "title_meta", "name": "Title", "passed": False, "score": 36, "summary": "",
-         "issues": ["17 title(s) outside 30-60 chars: https://x.com/a (75 chars) (+12 more)"]}]}
+         "issues": ["17 title(s) outside 30-60 chars: https://x.com/a (75 chars) (+12 more)",
+                    "10 meta description(s) outside 70-160 chars: https://x.com/b (201 chars) (+5 more)"]}]}
     raw = json.dumps({"actions": [
         {"metric": "title_meta", "fixes_issue": "17 title(s) outside 30-60 chars",
          "title": "Shorten the 5 page titles that are too long"}]})
     actions, warnings = validate_actions(raw, facts, "")
-    assert actions == [] and "['5']" in warnings[0]
+    assert actions == [] and "['5']" in warnings[0]      # "5" exists in the OTHER issue: still rejected
