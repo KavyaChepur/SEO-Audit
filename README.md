@@ -100,7 +100,7 @@ URL ─► url_utils (validate, normalise, SSRF guard)
 - **RAG is a TF-IDF search over ~12 curated paragraphs.** It is deterministic, needs no API key, and can be tested.
 - **No database.** Each audit is returned as JSON, and the CLI saves it to a file.
 
-Reasons and trade-offs are in [DECISIONS.md](DECISIONS.md); how AI was used is in [AI_USAGE.md](AI_USAGE.md).
+A step-by-step walk-through of one audit (with diagrams) is in [WORKFLOW.md](WORKFLOW.md). Reasons and trade-offs are in [DECISIONS.md](DECISIONS.md); how AI was used is in [AI_USAGE.md](AI_USAGE.md).
 
 ## What works / what does not
 
