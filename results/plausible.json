@@ -1,0 +1,969 @@
+{
+  "audit_id": "8f4c3ffac597",
+  "url": "https://plausible.io/",
+  "site": "https://plausible.io/",
+  "audited_at": "2026-12-02T08:34:21+00:00",
+  "crawl": {
+    "pages_crawled": 24,
+    "urls_fetched": 25,
+    "max_pages": 25,
+    "truncated": true,
+    "queued_not_crawled": 239,
+    "skipped_by_robots": 0,
+    "non_html_urls": 0,
+    "robots_txt": "ok",
+    "pages": [
+      "https://plausible.io/",
+      "https://plausible.io/simple-web-analytics",
+      "https://plausible.io/lightweight-web-analytics",
+      "https://plausible.io/privacy-focused-web-analytics",
+      "https://plausible.io/open-source-website-analytics",
+      "https://plausible.io/eu-hosted-web-analytics",
+      "https://plausible.io/for-ecommerce",
+      "https://plausible.io/for-saas",
+      "https://plausible.io/for-freelancers-agencies",
+      "https://plausible.io/for-bloggers-creators",
+      "https://plausible.io/for-public-sector",
+      "https://plausible.io/white-label-web-analytics",
+      "https://plausible.io/enterprise-web-analytics",
+      "https://plausible.io/vs-google-analytics",
+      "https://plausible.io/migrate-from-google-analytics",
+      "https://plausible.io/vs-matomo",
+      "https://plausible.io/vs-cloudflare-web-analytics",
+      "https://plausible.io/docs",
+      "https://plausible.io/blog",
+      "https://plausible.io/tools",
+      "https://plausible.io/changelog",
+      "https://plausible.io/login",
+      "https://plausible.io/register",
+      "https://plausible.io/login?return_to=%2Fsites"
+    ]
+  },
+  "overall": {
+    "score": 84,
+    "grade": "B",
+    "metrics_passed": 4,
+    "breakdown": [
+      {
+        "metric": "title_meta",
+        "score": 36,
+        "weight": 25
+      },
+      {
+        "metric": "broken_links",
+        "score": 100,
+        "weight": 20
+      },
+      {
+        "metric": "indexability",
+        "score": 100,
+        "weight": 25
+      },
+      {
+        "metric": "ai_crawler_access",
+        "score": 100,
+        "weight": 15
+      },
+      {
+        "metric": "structured_data",
+        "score": 100,
+        "weight": 15
+      }
+    ],
+    "formula": "sum(metric_score * weight) / sum(weights); weights: title_meta=25, broken_links=20, indexability=25, ai_crawler_access=15, structured_data=15"
+  },
+  "metrics": [
+    {
+      "id": "title_meta",
+      "name": "Title and meta description",
+      "mandatory": true,
+      "why_it_matters": "The title and meta description are what a searcher sees in the result before clicking. Missing or truncated ones lower click-through rate even when the page ranks.",
+      "how_measured": "For every crawled HTML page that is not noindex: first <title> in the document (SVG titles ignored) and <meta name=\"description\">, whitespace collapsed, length in characters.",
+      "pass_rule": "Title 30-60 chars and meta description 70-160 chars on every page (bounds inclusive).",
+      "passed": false,
+      "score": 36,
+      "summary": "3 of 21 pages pass both checks; titles OK on 4, meta descriptions OK on 11. 3 noindex page(s) not audited.",
+      "issues": [
+        "17 title(s) longer than 60 chars: https://plausible.io/ (75 chars), https://plausible.io/simple-web-analytics (79 chars), https://plausible.io/lightweight-web-analytics (79 chars), https://plausible.io/privacy-focused-web-analytics (100 chars), https://plausible.io/open-source-website-analytics (62 chars) (+12 more)",
+        "10 meta description(s) longer than 160 chars: https://plausible.io/simple-web-analytics (169 chars), https://plausible.io/lightweight-web-analytics (162 chars), https://plausible.io/privacy-focused-web-analytics (165 chars), https://plausible.io/open-source-website-analytics (173 chars), https://plausible.io/for-ecommerce (201 chars) (+5 more)"
+      ],
+      "details": {
+        "pages": [
+          {
+            "url": "https://plausible.io/",
+            "title": "Plausible Analytics | Simple, privacy-friendly Google Analytics alternative",
+            "title_present": true,
+            "title_length": 75,
+            "title_pass": false,
+            "meta_description": "Plausible is a lightweight and open-source Google Analytics alternative. Your website data is 100% yours and the privacy of your visitors is respected.",
+            "meta_present": true,
+            "meta_length": 151,
+            "meta_pass": true,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/simple-web-analytics",
+            "title": "Simple web analytics for people who just want the numbers | Plausible Analytics",
+            "title_present": true,
+            "title_length": 79,
+            "title_pass": false,
+            "meta_description": "Simple web analytics that shows you what matters, nothing more. One dashboard, no complex menus, no cookies, no consent banners. See your data the moment you install it.",
+            "meta_present": true,
+            "meta_length": 169,
+            "meta_pass": false,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/lightweight-web-analytics",
+            "title": "Lightweight web analytics built for fast-loading websites | Plausible Analytics",
+            "title_present": true,
+            "title_length": 79,
+            "title_pass": false,
+            "meta_description": "Plausible Analytics is a lightweight alternative to Google Analytics. A tiny script, no cookies, no consent banner and no negative effect on your Core Web Vitals.",
+            "meta_present": true,
+            "meta_length": 162,
+            "meta_pass": false,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/privacy-focused-web-analytics",
+            "title": "Privacy-focused web analytics: no cookies, no personal data, no consent banner | Plausible Analytics",
+            "title_present": true,
+            "title_length": 100,
+            "title_pass": false,
+            "meta_description": "Privacy-friendly web analytics without cookies, consent banners or personal data collection. GDPR, CCPA and PECR compliant out of the box. Your data stays in the EU.",
+            "meta_present": true,
+            "meta_length": 165,
+            "meta_pass": false,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/open-source-website-analytics",
+            "title": "Open source Google Analytics alternative | Plausible Analytics",
+            "title_present": true,
+            "title_length": 62,
+            "title_pass": false,
+            "meta_description": "Plausible is an open source analytics tool. Open source means anyone can audit the code and verify how your data is handled. A privacy-friendly Google Analytics alternative.",
+            "meta_present": true,
+            "meta_length": 173,
+            "meta_pass": false,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/eu-hosted-web-analytics",
+            "title": "EU-hosted web analytics with no data transfers outside Europe | Plausible Analytics",
+            "title_present": true,
+            "title_length": 83,
+            "title_pass": false,
+            "meta_description": "Plausible Analytics is incorporated, built and hosted in the EU. All visitor data is processed on European-owned infrastructure and never leaves the EU.",
+            "meta_present": true,
+            "meta_length": 152,
+            "meta_pass": true,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/for-ecommerce",
+            "title": "Web analytics for ecommerce: simple, accurate and privacy-friendly | Plausible Analytics",
+            "title_present": true,
+            "title_length": 88,
+            "title_pass": false,
+            "meta_description": "Web analytics for ecommerce that doesn’t rely on cookies or consent banners. Simple dashboard, accurate data less affected by ad blocker blocking and a privacy-friendly alternative to Google Analytics.",
+            "meta_present": true,
+            "meta_length": 201,
+            "meta_pass": false,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/for-saas",
+            "title": "Web analytics for SaaS: track signups, activation and growth | Plausible Analytics",
+            "title_present": true,
+            "title_length": 82,
+            "title_pass": false,
+            "meta_description": "Simple, accurate analytics for SaaS teams. Track trial signups, activation funnels and campaign attribution. No cookies, no consent banners, no GA complexity.",
+            "meta_present": true,
+            "meta_length": 158,
+            "meta_pass": true,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/for-freelancers-agencies",
+            "title": "Google Analytics alternative for agencies and their clients | Plausible Analytics",
+            "title_present": true,
+            "title_length": 81,
+            "title_pass": false,
+            "meta_description": "Run every client site from one Plausible account. Clients get a dashboard they can read without training, and no client site needs a cookie banner.",
+            "meta_present": true,
+            "meta_length": 147,
+            "meta_pass": true,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/for-bloggers-creators",
+            "title": "Content analytics for publishers and content creators | Plausible Analytics",
+            "title_present": true,
+            "title_length": 75,
+            "title_pass": false,
+            "meta_description": "Simple, accurate analytics for publishers and content teams. No cookie banners, no data gaps. Understand what drives traffic, engagement and subscriptions.",
+            "meta_present": true,
+            "meta_length": 155,
+            "meta_pass": true,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/for-public-sector",
+            "title": "Privacy-first web analytics for the public sector | Plausible Analytics",
+            "title_present": true,
+            "title_length": 71,
+            "title_pass": false,
+            "meta_description": "Privacy-first analytics for governments, municipalities, libraries and public institutions. No cookies, no consent banners, data on EU-owned infrastructure. Here’s what your procurement and compliance review needs to know.",
+            "meta_present": true,
+            "meta_length": 222,
+            "meta_pass": false,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/white-label-web-analytics",
+            "title": "White label web analytics for SaaS platforms and website builders | Plausible Analytics",
+            "title_present": true,
+            "title_length": 87,
+            "title_pass": false,
+            "meta_description": "Embed a white-label analytics dashboard into your website builder, hosting service, SaaS platform or marketplace. No Plausible branding, no cookies, no analytics consent banner.",
+            "meta_present": true,
+            "meta_length": 177,
+            "meta_pass": false,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/enterprise-web-analytics",
+            "title": "Enterprise web analytics without the compliance headaches | Plausible Analytics",
+            "title_present": true,
+            "title_length": 79,
+            "title_pass": false,
+            "meta_description": "See the traffic GA4 loses to cookie consent and ad blockers. Plausible is used by Stripe, Mozilla, Hugging Face, MongoDB, Harvard and 600+ other enterprise accounts. No cookies, no consent banners, EU hosting, DPA included.",
+            "meta_present": true,
+            "meta_length": 223,
+            "meta_pass": false,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/vs-google-analytics",
+            "title": "Plausible vs GA4: a simpler Google Analytics 4 alternative | Plausible Analytics",
+            "title_present": true,
+            "title_length": 80,
+            "title_pass": false,
+            "meta_description": "Looking for a GA4 alternative? Plausible shows your traffic on one simple dashboard, with no cookie banner and no personal data. Installs with one script tag.",
+            "meta_present": true,
+            "meta_length": 158,
+            "meta_pass": true,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/migrate-from-google-analytics",
+            "title": "How to migrate from Google Analytics to Plausible | Plausible Analytics",
+            "title_present": true,
+            "title_length": 71,
+            "title_pass": false,
+            "meta_description": "A practical guide to switching from GA4 to Plausible. Import your historical data, recreate your reports and understand what changes.",
+            "meta_present": true,
+            "meta_length": 133,
+            "meta_pass": true,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/vs-matomo",
+            "title": "Plausible vs Matomo: A simple, privacy-first alternative | Plausible Analytics",
+            "title_present": true,
+            "title_length": 78,
+            "title_pass": false,
+            "meta_description": "Looking for a Matomo alternative? Plausible swaps dozens of reports for one simple dashboard. No cookies, no consent banner and a 2.5 KB script, not 22 KB.",
+            "meta_present": true,
+            "meta_length": 155,
+            "meta_pass": true,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/vs-cloudflare-web-analytics",
+            "title": "Cloudflare Web Analytics vs Plausible: A dedicated tool vs a side feature | Plausible Analytics",
+            "title_present": true,
+            "title_length": 95,
+            "title_pass": false,
+            "meta_description": "Cloudflare Web Analytics is free and privacy-friendly, but it is a limited side feature. Compare it with Plausible on history, campaigns, goals and independence.",
+            "meta_present": true,
+            "meta_length": 161,
+            "meta_pass": false,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/docs",
+            "title": "Plausible Analytics documentation | Plausible docs",
+            "title_present": true,
+            "title_length": 50,
+            "title_pass": true,
+            "meta_description": "Plausible Analytics documentation. No cookies, no personal data, no consent banners. Get started with setup guides, dashboard explanations and feature references.",
+            "meta_present": true,
+            "meta_length": 162,
+            "meta_pass": false,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/blog",
+            "title": "The Plausible Blog | Plausible Analytics",
+            "title_present": true,
+            "title_length": 40,
+            "title_pass": true,
+            "meta_description": "Stay updated with the Plausible blog. Find practical guides, privacy insights, analytics tips, and the latest product updates.",
+            "meta_present": true,
+            "meta_length": 126,
+            "meta_pass": true,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/tools",
+            "title": "Free tools and calculators | Plausible Analytics",
+            "title_present": true,
+            "title_length": 48,
+            "title_pass": true,
+            "meta_description": "Free calculators and utilities to help you understand your analytics data, evaluate campaign performance and get more out of Plausible.",
+            "meta_present": true,
+            "meta_length": 135,
+            "meta_pass": true,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          },
+          {
+            "url": "https://plausible.io/changelog",
+            "title": "What’s New | Plausible Analytics",
+            "title_present": true,
+            "title_length": 32,
+            "title_pass": true,
+            "meta_description": "This is the changelog for Plausible Analytics. It lists new and updated features so you can get a quick overview of what’s new in your Plausible account.",
+            "meta_present": true,
+            "meta_length": 153,
+            "meta_pass": true,
+            "multiple_titles": false,
+            "multiple_meta_descriptions": false
+          }
+        ],
+        "duplicate_titles": {}
+      }
+    },
+    {
+      "id": "broken_links",
+      "name": "Broken internal links",
+      "mandatory": true,
+      "why_it_matters": "A broken link is a dead end for a visitor who was about to convert, and wastes the search engine's crawl on pages that do not exist.",
+      "how_measured": "Every same-site <a href> on the crawled pages is requested (HEAD, confirmed with GET on an error). Final status after redirects is used. 429 and network errors are 'unverified'.",
+      "pass_rule": "Zero internal links answering HTTP 4xx or 5xx.",
+      "passed": true,
+      "score": 100,
+      "summary": "0 broken of 264 internal links checked",
+      "issues": [],
+      "details": {
+        "checked": 264,
+        "broken": [],
+        "unverified": [],
+        "not_checked_over_limit": 0,
+        "skipped_by_robots": 0
+      }
+    },
+    {
+      "id": "indexability",
+      "name": "Indexability",
+      "mandatory": false,
+      "why_it_matters": "A page that search engines are told not to index cannot rank or be cited, however good it is. A stray 'noindex' left over from staging is one of the most expensive SEO mistakes.",
+      "how_measured": "Per crawled page: <meta name=robots|googlebot> and X-Robots-Tag header for noindex/none, robots.txt rules for Googlebot (longest-match), and whether rel=canonical points elsewhere.",
+      "pass_rule": "Home page indexable and at least 90% of audited pages indexable (account pages such as login/signup/cart, and pages canonicalised elsewhere, are not counted).",
+      "passed": true,
+      "score": 100,
+      "summary": "20 of 20 pages indexable; 1 canonicalised to another URL; 3 account page(s) noindexed on purpose",
+      "issues": [
+        "1 page(s) declare a canonical URL other than themselves (check intended): https://plausible.io/docs"
+      ],
+      "details": {
+        "pages": [
+          {
+            "url": "https://plausible.io/",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/simple-web-analytics",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/simple-web-analytics",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/lightweight-web-analytics",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/lightweight-web-analytics",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/privacy-focused-web-analytics",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/privacy-focused-web-analytics",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/open-source-website-analytics",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/open-source-website-analytics",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/eu-hosted-web-analytics",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/eu-hosted-web-analytics",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/for-ecommerce",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/for-ecommerce",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/for-saas",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/for-saas",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/for-freelancers-agencies",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/for-freelancers-agencies",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/for-bloggers-creators",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/for-bloggers-creators",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/for-public-sector",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/for-public-sector",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/white-label-web-analytics",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/white-label-web-analytics",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/enterprise-web-analytics",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/enterprise-web-analytics",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/vs-google-analytics",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/vs-google-analytics",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/migrate-from-google-analytics",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/migrate-from-google-analytics",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/vs-matomo",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/vs-matomo",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/vs-cloudflare-web-analytics",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/vs-cloudflare-web-analytics",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/docs",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/docs/",
+            "canonical_points_elsewhere": true,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/blog",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/blog",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/tools",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/tools",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/changelog",
+            "indexable": true,
+            "reasons": [],
+            "canonical": "https://plausible.io/changelog",
+            "canonical_points_elsewhere": false,
+            "intentional": false
+          },
+          {
+            "url": "https://plausible.io/login",
+            "indexable": false,
+            "reasons": [
+              "noindex (account page, intended)"
+            ],
+            "canonical": null,
+            "canonical_points_elsewhere": false,
+            "intentional": true
+          },
+          {
+            "url": "https://plausible.io/register",
+            "indexable": false,
+            "reasons": [
+              "noindex (account page, intended)"
+            ],
+            "canonical": null,
+            "canonical_points_elsewhere": false,
+            "intentional": true
+          },
+          {
+            "url": "https://plausible.io/login?return_to=%2Fsites",
+            "indexable": false,
+            "reasons": [
+              "noindex (account page, intended)"
+            ],
+            "canonical": null,
+            "canonical_points_elsewhere": false,
+            "intentional": true
+          }
+        ],
+        "robots_txt_status": "ok"
+      }
+    },
+    {
+      "id": "ai_crawler_access",
+      "name": "AI search crawler access",
+      "mandatory": false,
+      "why_it_matters": "ChatGPT, Perplexity, Copilot, Claude and Google AI Overviews can only cite pages their crawlers may read. A robots.txt copied from a 'block AI' template can silently remove the product from AI answers, where buyers increasingly research.",
+      "how_measured": "robots.txt is evaluated (Google's longest-match rules) for each AI search/user-fetch crawler against every crawled page. Training-only crawlers are listed but not scored.",
+      "pass_rule": "Every listed AI search crawler may fetch the home page, and the average share of pages allowed is at least 90%.",
+      "passed": true,
+      "score": 100,
+      "summary": "6 of 6 AI search crawlers fully allowed",
+      "issues": [],
+      "details": {
+        "search_bots": [
+          {
+            "bot": "Googlebot",
+            "used_by": "Google Search and Google AI Overviews",
+            "state": "allowed",
+            "home_allowed": true,
+            "pages_allowed": 24,
+            "pages_checked": 24,
+            "has_own_rules": false
+          },
+          {
+            "bot": "Bingbot",
+            "used_by": "Bing, Microsoft Copilot (and a source for ChatGPT search)",
+            "state": "allowed",
+            "home_allowed": true,
+            "pages_allowed": 24,
+            "pages_checked": 24,
+            "has_own_rules": false
+          },
+          {
+            "bot": "OAI-SearchBot",
+            "used_by": "ChatGPT search results",
+            "state": "allowed",
+            "home_allowed": true,
+            "pages_allowed": 24,
+            "pages_checked": 24,
+            "has_own_rules": false
+          },
+          {
+            "bot": "ChatGPT-User",
+            "used_by": "ChatGPT fetching a page a user asked about",
+            "state": "allowed",
+            "home_allowed": true,
+            "pages_allowed": 24,
+            "pages_checked": 24,
+            "has_own_rules": false
+          },
+          {
+            "bot": "PerplexityBot",
+            "used_by": "Perplexity answers",
+            "state": "allowed",
+            "home_allowed": true,
+            "pages_allowed": 24,
+            "pages_checked": 24,
+            "has_own_rules": false
+          },
+          {
+            "bot": "Claude-SearchBot",
+            "used_by": "Claude search results",
+            "state": "allowed",
+            "home_allowed": true,
+            "pages_allowed": 24,
+            "pages_checked": 24,
+            "has_own_rules": false
+          }
+        ],
+        "training_bots_info_only": [
+          {
+            "bot": "GPTBot",
+            "allowed_home": true
+          },
+          {
+            "bot": "ClaudeBot",
+            "allowed_home": true
+          },
+          {
+            "bot": "Google-Extended",
+            "allowed_home": true
+          },
+          {
+            "bot": "CCBot",
+            "allowed_home": true
+          },
+          {
+            "bot": "Applebot-Extended",
+            "allowed_home": true
+          }
+        ],
+        "robots_txt_status": "ok",
+        "sitemaps_declared": [
+          "https://plausible.io/sitemap.xml"
+        ]
+      }
+    },
+    {
+      "id": "structured_data",
+      "name": "Structured data (JSON-LD)",
+      "mandatory": false,
+      "why_it_matters": "Schema.org markup tells search engines and AI systems, unambiguously, what the product is, who makes it and what it costs. It enables rich results and helps AI answers quote the brand correctly.",
+      "how_measured": "Per crawled page that is not noindex: <script type=\"application/ld+json\"> blocks are JSON-parsed and their @type values collected (including @graph). Microdata/RDFa are not counted.",
+      "pass_rule": "Home page declares Organization, WebSite, Product or SoftwareApplication, and at least 80% of pages carry valid JSON-LD with no unparseable blocks.",
+      "passed": true,
+      "score": 100,
+      "summary": "21 of 21 pages have valid JSON-LD; home page types: Organization, WebSite",
+      "issues": [],
+      "details": {
+        "pages": [
+          {
+            "url": "https://plausible.io/",
+            "jsonld_blocks": 2,
+            "invalid_blocks": 0,
+            "types": [
+              "Organization",
+              "WebSite"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/simple-web-analytics",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/lightweight-web-analytics",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/privacy-focused-web-analytics",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/open-source-website-analytics",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/eu-hosted-web-analytics",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/for-ecommerce",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/for-saas",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/for-freelancers-agencies",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/for-bloggers-creators",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/for-public-sector",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/white-label-web-analytics",
+            "jsonld_blocks": 2,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting",
+              "FAQPage"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/enterprise-web-analytics",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/vs-google-analytics",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/migrate-from-google-analytics",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/vs-matomo",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/vs-cloudflare-web-analytics",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/docs",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BreadcrumbList"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/blog",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "WebPage"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/tools",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "BlogPosting"
+            ],
+            "pass": true
+          },
+          {
+            "url": "https://plausible.io/changelog",
+            "jsonld_blocks": 1,
+            "invalid_blocks": 0,
+            "types": [
+              "WebPage"
+            ],
+            "pass": true
+          }
+        ],
+        "home_page_types": [
+          "Organization",
+          "WebSite"
+        ]
+      }
+    }
+  ],
+  "limitations": [
+    "JavaScript is not executed: content and links added only by client-side JS are not seen.",
+    "At most 25 pages are crawled (breadth-first from the home page).",
+    "AI crawler access is read from robots.txt only; CDN/firewall bot blocking is not detected."
+  ],
+  "actions": {
+    "source": "llm (ollama:llama3.2) + rule_based",
+    "grounded_on": [
+      "Writing a meta description",
+      "Missing meta description",
+      "Canonical tags",
+      "Writing a good title tag"
+    ],
+    "warnings": [
+      "Dropped action 'Add meta description to top-traffic pages': does not match the issue '10 meta description(s) longer than 160 chars: http'"
+    ],
+    "items": [
+      {
+        "metric": "title_meta",
+        "title": "Trim title length on all pages",
+        "fixes_issue": "17 title(s) longer than 60 chars: https://plausible.io/ (75 chars), https://plausible.io/simple-web-analytics (79 chars), https://plausible.io/lightweight-web-analytics (79 chars), https://plausible.io/privacy-focused-web-analytics (100 chars), https://plausible.io/open-source-website-analytics (62 chars) (+12 more)",
+        "why": "Avoid truncated titles in search results and waste space",
+        "how": "Edit title tags to be 60 characters or less, with brand at the end",
+        "owner": "marketing",
+        "effort": "low",
+        "source": "llm",
+        "metric_failed": true,
+        "priority": 1
+      },
+      {
+        "metric": "title_meta",
+        "title": "Fix: 10 meta description(s) longer than 160 chars",
+        "why": "Titles and descriptions are the ad copy of the search result and drive click-through.",
+        "how": "Write a unique 30-60 character title and 70-160 character description for each page listed.",
+        "owner": "content",
+        "effort": "medium",
+        "source": "rule_based",
+        "fixes_issue": "10 meta description(s) longer than 160 chars: https://plausible.io/simple-web-analytics (169 chars), https://plausible.io/lightweight-web-analytics (162 chars), https://plausible.io/privacy-focused-web-analytics (165 chars), https://plausible.io/open-source-website-analytics (173 chars), https://plausible.io/for-ecommerce (201 chars) (+5 more)",
+        "metric_failed": true,
+        "priority": 2
+      },
+      {
+        "metric": "indexability",
+        "title": "Fix canonical tags on all pages",
+        "fixes_issue": "1 page(s) declare a canonical URL other than themselves (check intended): https://plausible.io/docs",
+        "why": "Avoid dropping unique pages in favour of others and ensure correct ranking",
+        "how": "Edit rel canonical link to point to the same URL as the page itself",
+        "owner": "engineering",
+        "effort": "medium",
+        "source": "llm",
+        "metric_failed": false,
+        "priority": 3
+      }
+    ]
+  },
+  "duration_seconds": 49.9
+}

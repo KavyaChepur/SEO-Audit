@@ -16,7 +16,7 @@ from .page_parser import is_noindex
 # from AI answers, so they are scored.
 AI_SEARCH_BOTS = {
     "Googlebot": "Google Search and Google AI Overviews",
-    "Bingbot": "Bing, Microsoft Copilot (and a source for ChatGPT search)",
+    "Bingbot": "Bing search and Microsoft Copilot",
     "OAI-SearchBot": "ChatGPT search results",
     "ChatGPT-User": "ChatGPT fetching a page a user asked about",
     "PerplexityBot": "Perplexity answers",
