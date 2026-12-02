@@ -80,13 +80,13 @@ def _is_private(ip: str) -> bool:
             or addr.is_multicast or addr.is_unspecified)
 
 
-def assert_public_host(url: str, resolver=socket.getaddrinfo) -> None:
-    """Refuse hosts that resolve to private/loopback addresses (SSRF protection).
+def public_ips(host: str, resolver=socket.getaddrinfo) -> list:
+    """The addresses `host` resolves to, if every one of them is public.
 
     Raises InvalidURLError('host_not_found') if DNS fails and
     InvalidURLError('blocked_host') if any resolved address is private.
     """
-    host = urlsplit(url).hostname or ""
+    host = (host or "").lower().rstrip(".")
     if host == "localhost" or host.endswith(".localhost"):
         raise InvalidURLError("blocked_host", "Local addresses cannot be audited.")
     if _is_ip(host):
@@ -99,6 +99,14 @@ def assert_public_host(url: str, resolver=socket.getaddrinfo) -> None:
     for ip in ips:
         if _is_private(ip.split("%")[0]):
             raise InvalidURLError("blocked_host", "Private or local network addresses cannot be audited.")
+    return ips
+
+
+def assert_public_host(url: str, resolver=socket.getaddrinfo) -> None:
+    """Refuse a start URL whose host resolves to a private/loopback address, with a clear
+    error before any request. Every later connection is checked again in the crawler's
+    HTTP client (redirect hops, www vs apex, DNS rebinding)."""
+    public_ips(urlsplit(url).hostname or "", resolver)
 
 
 def site_key(host: str) -> str:

@@ -13,7 +13,8 @@ DEFAULT_MAX_PAGES = 25
 HARD_MAX_PAGES = 100           # API refuses anything above this
 MAX_LINK_CHECKS = 300          # internal links checked beyond the crawled pages
 LINK_CHECK_WORKERS = 8
-REQUEST_TIMEOUT_SECONDS = 10.0
+REQUEST_TIMEOUT_SECONDS = 10.0  # per network operation (connect, each read)
+FETCH_DEADLINE_SECONDS = 20.0   # whole page download: stops a server that sends one byte every few seconds
 MAX_HTML_BYTES = 3_000_000     # skip parsing pages larger than this
 CRAWL_DELAY_SECONDS = float(os.getenv("CRAWL_DELAY_SECONDS", "0.3"))
 

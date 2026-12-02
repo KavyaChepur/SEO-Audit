@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 import httpx
 
 from . import config
-from .crawler import CrawlResult
+from .crawler import CrawlResult, error_name
 from .url_utils import dedup_key, is_internal
 
 
@@ -38,7 +38,7 @@ def _check_one(client: httpx.Client, url: str):
     except httpx.TimeoutException:
         return None, "timeout"
     except httpx.HTTPError as exc:
-        return None, type(exc).__name__
+        return None, error_name(exc)
 
 
 def check_links(crawl: CrawlResult, client: httpx.Client,

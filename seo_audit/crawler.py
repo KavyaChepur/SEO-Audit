@@ -8,18 +8,22 @@ Scope rules (see DECISIONS.md):
     page (the ones marketers care about most) are audited first;
   * does not execute JavaScript.
 """
+import socket
 import time
 from collections import deque
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+import httpcore
 import httpx
 
 from . import config
 from .page_parser import PageData, parse_page
 from .robots import RobotsTxt
-from .url_utils import (dedup_key, is_internal, normalize_url, params_dropped_by_canonical,
-                        site_key, strip_params)
+from .url_utils import (InvalidURLError, dedup_key, is_internal, normalize_url, params_dropped_by_canonical,
+                        public_ips, site_key, strip_params)
+
+BLOCKED_PREFIX = "blocked_private_address"
 
 
 class SiteUnreachableError(Exception):
@@ -54,7 +58,48 @@ class CrawlResult:
     ignored_params: set = field(default_factory=set)   # site-specific params learned from canonicals
 
 
+class PublicOnlyBackend(httpcore.SyncBackend):
+    """Opens TCP connections only to public IP addresses (SSRF protection).
+
+    Checking the start URL is not enough: a crawled page can redirect to
+    http://169.254.169.254/, and www.site.com may resolve to 127.0.0.1 while site.com is
+    public. So every connection is checked here, at connect time: the host is resolved once,
+    every address must be public, and the socket connects to that checked address. The name
+    is never resolved a second time, so DNS rebinding cannot swap in a private address
+    between check and connect. TLS still verifies the certificate against the host name,
+    because httpcore takes the SNI name from the URL, not from the address we connect to.
+    """
+
+    def __init__(self, resolver=socket.getaddrinfo):
+        self._resolver = resolver
+
+    def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        try:
+            ips = public_ips(host, self._resolver)
+        except InvalidURLError as exc:
+            raise httpcore.ConnectError(f"{BLOCKED_PREFIX if exc.code == 'blocked_host' else exc.code}: {host}") from None
+        last_error = None
+        for ip in ips:
+            try:
+                return super().connect_tcp(ip, port, timeout, local_address, socket_options)
+            except httpcore.ConnectError as exc:   # e.g. no IPv6 route: try the next address
+                last_error = exc
+            except httpcore.ConnectTimeout as exc:
+                last_error = exc
+        raise last_error
+
+
+def error_name(exc: httpx.HTTPError) -> str:
+    """Short reason for a failed request; names SSRF refusals explicitly."""
+    return BLOCKED_PREFIX if str(exc).startswith(BLOCKED_PREFIX) else type(exc).__name__
+
+
 def make_client(transport=None) -> httpx.Client:
+    if transport is None:
+        transport = httpx.HTTPTransport()
+        # httpx has no public hook for the network backend; ConnectionPool reads this attribute
+        # each time it opens a connection. (Tests pass a mock transport and skip the network.)
+        transport._pool._network_backend = PublicOnlyBackend()
     return httpx.Client(
         headers={"User-Agent": config.USER_AGENT, "Accept": "text/html,application/xhtml+xml,*/*;q=0.8"},
         timeout=config.REQUEST_TIMEOUT_SECONDS,
@@ -69,24 +114,39 @@ def _looks_like_page(url: str) -> bool:
 
 
 def fetch(client: httpx.Client, url: str):
-    """GET a URL. Returns (FetchResult, body text or None)."""
+    """GET a URL. Returns (FetchResult, body text or None).
+
+    The body is streamed: only HTML is downloaded, reading stops past MAX_HTML_BYTES (that page
+    is then not parsed), and the whole download must finish within FETCH_DEADLINE_SECONDS.
+    The client's timeout applies to each read, so on its own it would not stop a server that
+    sends one byte every few seconds."""
     started = time.monotonic()
     try:
-        resp = client.get(url)
+        with client.stream("GET", url) as resp:
+            ctype = resp.headers.get("content-type", "").lower()
+            headers = {k.lower(): v for k, v in resp.headers.items()}
+            final_url, status = normalize_url(str(resp.url)), resp.status_code
+            body = None
+            if "html" in ctype:
+                chunks, size = [], 0
+                for chunk in resp.iter_bytes():
+                    if time.monotonic() - started > config.FETCH_DEADLINE_SECONDS:
+                        raise httpx.ReadTimeout("page download exceeded the deadline")
+                    size += len(chunk)
+                    if size > config.MAX_HTML_BYTES:
+                        chunks = None
+                        break
+                    chunks.append(chunk)
+                if chunks is not None:
+                    body = b"".join(chunks).decode(resp.encoding or "utf-8", errors="replace")
     except httpx.TooManyRedirects:
         return FetchResult(url, url, None, error="too_many_redirects"), None
     except httpx.TimeoutException:
         return FetchResult(url, url, None, error="timeout"), None
     except httpx.HTTPError as exc:
-        return FetchResult(url, url, None, error=f"network_error: {type(exc).__name__}"), None
+        return FetchResult(url, url, None, error=f"network_error: {error_name(exc)}"), None
     elapsed = int((time.monotonic() - started) * 1000)
-    ctype = resp.headers.get("content-type", "").lower()
-    headers = {k.lower(): v for k, v in resp.headers.items()}
-    result = FetchResult(url, normalize_url(str(resp.url)), resp.status_code, ctype, None, elapsed, headers)
-    body = None
-    if "html" in ctype and len(resp.content) <= config.MAX_HTML_BYTES:
-        body = resp.text
-    return result, body
+    return FetchResult(url, final_url, status, ctype, None, elapsed, headers), body
 
 
 def load_robots(client: httpx.Client, base: str) -> RobotsTxt:

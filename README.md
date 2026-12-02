@@ -64,7 +64,7 @@ python -m seo_audit.cli --actions-from reports/plausible.json
 LLM_PROVIDER=none python -m pytest -q
 ```
 
-67 tests, with no network needed: a fake website is served through `httpx.MockTransport`. They cover:
+76 tests, with no network needed: a fake website is served through `httpx.MockTransport`. They cover:
 - **Valid inputs:** a full audit, URL normalisation, the API returning JSON.
 - **Invalid inputs:** bad schemes, credentials, localhost/private IPs, bad request bodies, unreachable sites.
 - **Edge cases:**
@@ -77,6 +77,8 @@ LLM_PROVIDER=none python -m pytest -q
   - redirect loops;
   - robots.txt longest-match and wildcards;
   - noindexed account pages;
+  - a host that resolves to a private IP after the start URL passed the check, a page that trickles
+    bytes, and an oversized page;
   - LLM output that invents numbers, mislabels actions, or is not JSON.
 
 ## Architecture
