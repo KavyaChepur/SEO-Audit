@@ -1,0 +1,21 @@
+# Render Blueprint: deploys the FastAPI app (API + web page) as one free web service.
+# Render → New → Blueprint → pick this repository. Add GROQ_API_KEY in the dashboard when asked.
+services:
+  - type: web
+    name: seo-audit
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn seo_audit.api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: LLM_PROVIDER
+        value: auto
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_API_KEY
+        sync: false        # secret: you type it in the Render dashboard, it is never in the repo
+      - key: CRAWL_DELAY_SECONDS
+        value: "0.3"
